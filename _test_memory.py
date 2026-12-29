@@ -30,7 +30,7 @@ m = M.Mem()
 M._single = m
 r1 = m.put(kind="fact", text="我的名字叫建国，别叫我先生。", title="用户希望被叫建国")
 r2 = m.put(kind="discipline", text="没真调工具就不许说已经打开了，这是空承诺。", topic="纪律")
-r3 = m.put(kind="fact", text="我住在广元，平时用 Windows 那台机器做工业需求分析。", title="住广元")
+r3 = m.put(kind="fact", text="我住在杭州，平时用 Windows 那台机器做工业需求分析。", title="住杭州")
 m.put(kind="fact", text="我习惯把任务拆成小步，一步步核对。", title="拆小步核对")
 ok("四张卡都落盘", all(x.get("ok") for x in (r1, r2, r3)), str([r1, r2, r3]))
 print(f"  卡数 {len(m.cards)}：{[c.title for c in m.cards]}")
