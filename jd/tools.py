@@ -297,9 +297,10 @@ def _save_sched(items: list) -> None:
 
 
 def add_schedule(when: str, what: str, **_):
-    """when 用 YYYY-MM-DD HH:MM；到点前 5 分钟提醒。"""
+    """when 用 YYYY-MM-DD HH:MM；到点前 5 分钟提醒。日程挂在当前账号名下。"""
     items = _load_sched()
     item = {"id": f"s{int(time.time())}", "when": when, "what": what, "done": False,
+            "owner": ACTOR.get("name") or "",
             "created": time.strftime("%Y-%m-%d %H:%M")}
     items.append(item)
     _save_sched(items)
@@ -307,7 +308,9 @@ def add_schedule(when: str, what: str, **_):
 
 
 def list_schedule(**_):
-    items = [i for i in _load_sched() if not i.get("done")]
+    who = ACTOR.get("name") or ""
+    items = [i for i in _load_sched()
+             if not i.get("done") and (not i.get("owner") or i.get("owner") == who)]
     return {"ok": True, "items": items[:20], "total": len(items)}
 
 
@@ -340,23 +343,42 @@ def mark_done(ident: str, **_):
 # ---------------------------------------------------------------- 记忆
 # 真源已换成卡式记忆（jd/mem.py）：一张卡一条结论，检索按相关度取，命中会记进 _hits.jsonl。
 # 这两个工具保留原签名，大脑那边不用改。
-def remember(fact: str, **_):
+def _remember_scope(fact: str, scope: str | None) -> str:
+    """没写明 scope 时的默认口径：认得出是谁 → 私人；没账号/没认出 → 共享。"""
+    text = fact or ""
+    if scope in ("shared", "private"):
+        return scope
+    if any(w in text for w in ("大家", "所有人", "共享", "公共约定", "都要遵守", "谁都要")):
+        return "shared"
+    if any(w in text for w in ("只有我", "别告诉", "不要告诉", "私下", "秘密")):
+        return "private"
+    return "private" if (ACTOR.get("name") or "") else "shared"
+
+
+def remember(fact: str, scope: str | None = None, **_):
     from jd import mem as memmod
 
-    got = memmod.mem().put(kind="fact", text=fact, topic="事实")
+    who = ACTOR.get("name") or ""
+    sc = _remember_scope(fact, scope)
+    if sc == "private" and not who:
+        sc = "shared"                 # 没账号可挂的私卡会变成谁都看不见，降级为共享
+    got = memmod.mem().put(kind="fact", text=fact, topic="事实",
+                           scope=sc, owner=(who if sc == "private" else ""))
     return {"ok": bool(got.get("ok")), "remembered": fact, "id": got.get("id"),
+            "scope": sc, "owner": who if sc == "private" else "",
             "deduped": bool(got.get("deduped")), "error": got.get("error")}
 
 
 def recall(query: str = "", **_):
     from jd import mem as memmod
 
+    who = ACTOR.get("name") or ""
     m = memmod.mem()
     if query:
-        rows = m.search(query, k=8, kind="fact")
+        rows = m.search(query, k=8, kind="fact", viewer=who)
         return {"ok": True, "items": [{"fact": r["title"], "score": r["score"]} for r in rows],
                 "total": len(rows)}
-    facts = [c for c in m.cards if c.kind == "fact"]
+    facts = [c for c in m.cards if c.kind == "fact" and c.visible_to(who)]
     return {"ok": True, "items": [{"fact": c.title} for c in facts[-15:]], "total": len(facts)}
 
 
@@ -453,8 +475,13 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "remember",
-        "description": "记住一件长期有用的事（偏好、习惯、事实）。",
-        "parameters": {"type": "object", "properties": {"fact": {"type": "string"}}, "required": ["fact"]}}},
+        "description": "记住一件长期有用的事（偏好、习惯、事实）。scope=private 只给当前说话账号看；"
+                       "scope=shared 所有人都能用（公共约定、大家都要知道的事）。个人的事默认 private。",
+        "parameters": {"type": "object", "properties": {
+            "fact": {"type": "string"},
+            "scope": {"type": "string", "enum": ["private", "shared"],
+                      "description": "private=当前账号独有；shared=共享给所有账号"}},
+            "required": ["fact"]}}},
     {"type": "function", "function": {
         "name": "recall",
         "description": "查回以前记住的事，可按关键词过滤。",
@@ -544,7 +571,8 @@ def hint() -> str:
     base = ("单个桌面动作走 control_desktop；两步以上、带然后/接着/再/并/搜索/核对，"
             "或跨应用的任务一律走 desktop_task（七帽流水线，分步计划+逐步执行+核对）。"
             "日程走 add_schedule（when 用 YYYY-MM-DD HH:MM）；"
-            "要记住的事走 remember，用户让忘掉的走 forget。工具返回 ok=false 时，如实告诉用户哪一步失败。"
+            "要记住的事走 remember（个人偏好/私事传 scope=private，公共约定/大家都要知道的传 scope=shared），"
+            "用户让忘掉的走 forget。工具返回 ok=false 时，如实告诉用户哪一步失败。"
             "没有任何工具能做到的事，先 note_cannot_do 记一笔再老实说做不到。")
     try:
         from jd import abilities

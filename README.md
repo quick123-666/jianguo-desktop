@@ -377,3 +377,18 @@ python _test_mcp.py           # 全部通过
 - `jd/brain.py` 系统提示新增两条：应用名按用户原话传给工具（「豆包浏览器」不得降级成「打开浏览器」）；`ok=false` / `unverified=true` 时禁止回复成功。
 - `jd/tools.py` `_dispatch_single` 解析 Freefall 返回 JSON 的 `meta.status`：`max_turns / unverified / asked` 一律改判 `ok=false` 并标 `unverified=true`；`instant-local` 的 `Launched / Opened shortcut` 标 `confirm=started-not-confirmed`。
 - 验收：`python _test_multistep.py` 退出码 0；`fix_text` + `_dispatch_single` 假返回断言通过；真实 `Brain.chat("豆包浏览器")` 返回「豆包浏览器已经打开了。」trace 为 `control_desktop`、`打开豆包浏览器`、`ok=True`、3.26s。
+
+## 单记忆系统 · 账号作用域（2026-12-29 晚）
+
+一个记忆系统，不分库；靠 `scope` / `owner` 分清账号：共享的大家都能看，私人的只给对应声纹账号。
+
+| 层 | 机制 |
+|---|---|
+| 长期记忆卡 `jd/mem.py` | frontmatter 新增 `scope: shared/private` 与 `owner: 账号名`；老卡无 scope 按 shared；`put` 去重不跨账号；`search/brief/pinned/forget` 统一按当前账号过滤；`owner` 是账号名，不是权限角色 |
+| 写入 `jd/tools.py` | `remember(fact, scope)`：认得出说话人时默认 `private`；`scope="shared"` 或话里带「大家/所有人/共享/都要遵守」写共享；没账号时降级为共享 |
+| 对话 `jd/brain.py` | `dialog.jsonl` 每行带 `s` 账号字段，按账号重载历史；system 注入「当前说话人：名字（主人/成员）」；`_load_facts` 每轮按当前账号重载，避免串台 |
+| 中期断点 `jd/focus.py` | `focus.json` 的 `by` 按账号各存一条在办任务，互不覆盖；老单条格式兼容；`get()` 只读当前账号，老的无主断点只回给主人 |
+| 日程 `jd/tools.py` | 新建日程记 `owner`；`list_schedule` 只列自己的和老的无主日程 |
+| 技能/执行史 | 保持共享（`kind=skill` 按 shared 写，所有账号可回放） |
+
+验收：`python _test_memory_scope.py` 退出码 0，9 组 26 项全过（私卡默认归属、跨账号不可见、共享两边可见、同文不合并、删除按可见性、未识别看不到私卡、对话隔离、断点分开、system 注入、日程过滤）；`_test_memory.py` / `_test_gaps.py` / `_test_multistep.py` / `_test_abilities.py` 退出码 0。

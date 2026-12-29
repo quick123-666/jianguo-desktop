@@ -38,6 +38,9 @@ SYSTEM = """你是贾建国，住在用户这台 Windows 电脑里的语音助�
 6. 用户说过的事实可以直接用，别重复问；不确定就说不确定。
 7. 用户说「忘掉…」「别记着了」时调用 forget，不要只用一句「好的我忘了」搪塞。
 8. 上面如果有「正在办的事」，接着往下办；办完了直接说办完，别再问一遍要办什么。
+9. 记忆是一个系统、按账号分清：共享记忆所有人都能用，私人记忆只有本人能用，不要把别人的私事说给当前说话人。
+   调用 remember 时：个人偏好、姓名、习惯、私事传 scope="private"；公共约定、规则、大家都该知道的事传 scope="shared"。
+当前说话人：{speaker}
 当前时间：{now}
 {memory}"""
 
@@ -54,15 +57,21 @@ class Brain:
         self.learned: str | None = None
 
     # -- 记忆：跨重启 --------------------------------------------------
-    def _load_dialog(self) -> list[dict]:
+    def _load_dialog(self, speaker: str = "", role: str = "owner") -> list[dict]:
+        """对话记录按说话人隔离；没标 s 的老记录只给主人和未启用声纹时看。"""
         try:
-            lines = DIALOG.read_text(encoding="utf-8").splitlines()[-16:]
+            lines = DIALOG.read_text(encoding="utf-8").splitlines()[-DIALOG_KEEP:]
         except Exception:
             return []
         out: list[dict] = []
         for ln in lines:
             try:
                 d = json.loads(ln)
+                rec_s = str(d.get("s") or "")
+                if rec_s and rec_s != speaker:
+                    continue
+                if not rec_s and speaker and role != "owner":
+                    continue
                 out += [{"role": "user", "content": d["u"]}, {"role": "assistant", "content": d["a"]}]
             except Exception:
                 continue
@@ -75,13 +84,14 @@ class Brain:
         except Exception:
             return []
 
-    def _memory_block(self, text: str = "") -> str:
-        """三级取：先放在办的事（中期断点），再按这句话检索相关旧事，最后补最近几条事实兜底。"""
+    def _memory_block(self, text: str = "", speaker: str | None = None) -> str:
+        """三级取：先放在办的事（中期断点，按账号隔离），再按这句话检索相关旧事（共享+本人私卡），最后补事实兜底。"""
+        who = (tools.actor().get("name") or "") if speaker is None else speaker
         parts: list[str] = []
         try:
             from jd import focus
 
-            seg = focus.get()
+            seg = focus.get(speaker=who)
             if seg:
                 parts.append(seg)
         except Exception:
@@ -90,7 +100,7 @@ class Brain:
             try:
                 from jd import mem as memmod
 
-                brief = memmod.mem().brief(text, k=5)
+                brief = memmod.mem().brief(text, k=5, viewer=who)
                 if brief:
                     parts.append(brief)
             except Exception:
@@ -108,28 +118,28 @@ class Brain:
             pass
         return "\n".join(parts) if parts else "已知事实：暂无"
 
-    def _note_focus(self, text: str, trace: list[dict], ok: bool) -> None:
-        """真动过手就记进中期断点层：在办什么、走到哪一步。重启后靠这个续上，不靠问用户。"""
+    def _note_focus(self, text: str, trace: list[dict], ok: bool, speaker: str = "") -> None:
+        """真动过手就记进中期断点层：在办什么、走到哪一步。按说话人隔离。"""
         if not trace:
             return
         try:
             from jd import focus
 
-            focus.set_task(text)
+            focus.set_task(text, speaker=speaker)
             path = "→".join(str(t.get("tool", "")) for t in trace)
-            focus.note_step(f"{path}｜{'成功' if ok else '失败'}")
+            focus.note_step(f"{path}｜{'成功' if ok else '失败'}", speaker=speaker)
             if ok and not any(t.get("error") for t in trace):
                 # 一步到位办完的（开个计算器这种），不留悬空任务，免得下次开机又问一遍
-                focus.set_todo("")
+                focus.set_todo("", speaker=speaker)
         except Exception:
             pass
 
-    def _save_turn(self, user: str, reply: str) -> None:
+    def _save_turn(self, user: str, reply: str, speaker: str = "") -> None:
         try:
             DIALOG.parent.mkdir(parents=True, exist_ok=True)
             with DIALOG.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M"), "u": user, "a": reply},
-                                   ensure_ascii=False) + "\n")
+                f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M"), "s": speaker,
+                                    "u": user, "a": reply}, ensure_ascii=False) + "\n")
             lines = DIALOG.read_text(encoding="utf-8").splitlines()
             if len(lines) > DIALOG_KEEP:
                 DIALOG.write_text("\n".join(lines[-DIALOG_KEEP:]) + "\n", encoding="utf-8")
@@ -177,13 +187,21 @@ class Brain:
             return json.loads(r.read().decode("utf-8"))
 
     # -- 对话 ---------------------------------------------------------
-    def chat(self, text: str) -> tuple[str, list[dict]]:
-        """返回 (要播报的答复, 本轮工具调用记录)。"""
+    def chat(self, text: str, speaker: str | None = None, role: str | None = None) -> tuple[str, list[dict]]:
+        """返回 (要播报的答复, 本轮工具调用记录)。记忆按当前说话人分清共享/私人。"""
         if not self.key:
             return "我还没有接上大模型，先在配置里填一个 API Key。", []
         self.learned = None
+        act = tools.actor()
+        who = (act.get("name") or "") if speaker is None else (speaker or "")
+        role_now = (act.get("role") or "owner") if role is None else (role or "member")
+        who_label = (f"{who}（{'主人' if role_now == 'owner' else '成员'}）" if who
+                     else "未识别（没启用声纹，或没认出说话人）")
+        self.history = self._load_dialog(who, role_now)
+        self.facts = self._load_facts()
         sys_msg = {"role": "system", "content": SYSTEM.format(
-            now=time.strftime("%Y-%m-%d %H:%M %A"), memory=self._memory_block(text))}
+            now=time.strftime("%Y-%m-%d %H:%M %A"), speaker=who_label,
+            memory=self._memory_block(text, speaker=who))}
         messages = [sys_msg, *self.history[-8:], {"role": "user", "content": text}]
         trace: list[dict] = []
         force_next: str | None = None
@@ -192,7 +210,7 @@ class Brain:
         for _ in range(MAX_ROUNDS):
             if time.time() - t0 > BUDGET:      # 总时限：不许让用户干等着
                 self.last_error = "budget"
-                self._note_focus(text, trace, False)
+                self._note_focus(text, trace, False, speaker=who)
                 return "这步拖太久了，我先停下来。你说具体点，或者我重试一次。", trace
             try:
                 data = self._post(messages, force_tool=force_next)
@@ -226,10 +244,10 @@ class Brain:
                     reply = f"这一步我没真做成，只是嘴上说了：{reply} 你再让我做一次，我重试。"
                 self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
                 self.history = self.history[-16:]
-                self._save_turn(text, reply)
+                self._save_turn(text, reply, speaker=who)
                 self._auto_learn(text)
                 self._learn_skill(text, trace)
-                self._note_focus(text, trace, all(bool(t.get("ok")) for t in trace))
+                self._note_focus(text, trace, all(bool(t.get("ok")) for t in trace), speaker=who)
                 return reply or "嗯，我在。", trace
 
             messages.append(msg)
@@ -245,5 +263,5 @@ class Brain:
                               "sec": result.get("sec"), "error": result.get("error")})
                 messages.append({"role": "tool", "tool_call_id": tc.get("id", ""),
                                  "content": json.dumps(result, ensure_ascii=False)[:2000]})
-        self._note_focus(text, trace, False)
+        self._note_focus(text, trace, False, speaker=who)
         return "这一步有点绕，我先停一下，你说具体点。", trace

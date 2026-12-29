@@ -29,6 +29,22 @@ MEM = config.plan("memory")
 CARDS = MEM / "cards"
 HITS = MEM / "_hits.jsonl"
 
+# 一个记忆系统，两种可见范围：shared 大家都能用；private 只有 owner 那个账号能用。
+# 没写 scope 的老卡一律按 shared 处理，升级不丢原有记忆。
+SCOPE_SHARED = "shared"
+SCOPE_PRIVATE = "private"
+SCOPES = (SCOPE_SHARED, SCOPE_PRIVATE)
+
+
+def current_viewer() -> str:
+    """当前账号名：由语音认人写入 tools.ACTOR。没注册/没认出时为空串。"""
+    try:
+        from jd import tools
+
+        return str((tools.actor() or {}).get("name") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
 # 动作类归一表：同一类里的写法算同一个键，命中其一即命中该类（照 fires-on-lexicon 口径）
 FIRE_CLASSES: dict[str, list[str]] = {
     "打开": ["打开", "启动", "打开软件", "开一下", "运行", "launch", "open"],
@@ -159,12 +175,18 @@ def _digest(body: str, n: int = 120) -> str:
 def _card_path(created: str, title: str) -> Path:
     d = CARDS / created[:7]
     d.mkdir(parents=True, exist_ok=True)
-    return d / f"{created[:10]}-{_slug(title)}.md"
+    base = d / f"{created[:10]}-{_slug(title)}.md"
+    p, n = base, 2
+    while p.exists():
+        p = base.with_name(f"{base.stem}-{n}{base.suffix}")
+        n += 1
+    return p
 
 
 # ---------------------------------------------------------------- 卡库（内存索引）
 class Card:
     __slots__ = ("id", "kind", "topic", "title", "body", "keywords", "fires", "status",
+                 "scope", "owner",
                  "use_score", "use_hits", "use_last", "created", "path", "grams", "extra")
 
     def __init__(self, fm: dict, body: str, path: Path):
@@ -179,14 +201,26 @@ class Card:
         if isinstance(self.fires, str):
             self.fires = [self.fires]
         self.status = str(fm.get("status") or "生效")
+        raw_scope = str(fm.get("scope") or SCOPE_SHARED).strip().lower()
+        self.scope = raw_scope if raw_scope in SCOPES else SCOPE_SHARED
+        self.owner = str(fm.get("owner") or fm.get("speaker") or "").strip()
+        if self.scope == SCOPE_PRIVATE and not self.owner:
+            self.scope = SCOPE_SHARED
         self.use_score = float(fm.get("use_score") or 0)
         self.use_hits = int(fm.get("use_hits") or 0)
         self.use_last = str(fm.get("use_last_hit") or fm.get("created") or "")
         self.created = str(fm.get("created") or time.strftime("%Y-%m-%d"))
         self.extra = {k: v for k, v in fm.items() if k not in {
             "card_id", "kind", "topic", "title", "keywords", "fires_on", "status",
+            "scope", "owner", "speaker",
             "use_score", "use_hits", "use_last_hit", "created", "updated", "type"}}
         self.grams = _grams(" ".join([self.title, " ".join(map(str, self.keywords)), self.body]))
+
+    def visible_to(self, viewer: str) -> bool:
+        """共享卡谁都能看；私人卡只给 owner 那个账号看（owner 指账号名，不是权限角色）。"""
+        if self.scope != SCOPE_PRIVATE:
+            return True
+        return bool(viewer) and self.owner == viewer
 
     @property
     def pinned(self) -> bool:
@@ -267,13 +301,17 @@ class Mem:
 
     # -- 检索 ---------------------------------------------------------
     def search(self, text: str, k: int = 5, topic: str = "", kind: str = "",
-               min_cover: float = 0.22, record: bool = True, via: str = "agent") -> list[dict]:
+               min_cover: float = 0.22, record: bool = True, via: str = "agent",
+               viewer: str | None = None) -> list[dict]:
+        who = current_viewer() if viewer is None else viewer
         qg = _grams(text)
         qfire = fire_class(text)
         if not qg and not qfire:
             return []
         rows = []
         for c in self.cards:
+            if not c.visible_to(who):
+                continue
             if topic and c.topic != topic:
                 continue
             if kind and c.kind != kind:
@@ -310,15 +348,20 @@ class Mem:
     # -- 写入 ---------------------------------------------------------
     def put(self, kind: str, text: str, title: str = "", topic: str = "事实",
             keywords: list[str] | None = None, fires_on: list[str] | None = None,
-            status: str = "生效", extra: dict | None = None, dedup: float = 0.85) -> dict:
+            status: str = "生效", extra: dict | None = None, dedup: float = 0.85,
+            scope: str = SCOPE_SHARED, owner: str = "") -> dict:
         text = (text or "").strip()
         if not text:
             return {"ok": False, "error": "空内容不建卡"}
+        scope = scope if scope in SCOPES else SCOPE_SHARED
+        owner = (owner or "").strip()
+        if scope == SCOPE_PRIVATE and not owner:
+            scope = SCOPE_SHARED            # 没账号可挂的私人记忆等于共享，不建无主私卡
         title = (title or text.splitlines()[0])[:40]
         g = _grams(title + " " + text)
-        # 去重：同 kind 且字面高度重合，就只刷新旧卡，不再长第二张
+        # 去重：同 kind、同账号域且字面高度重合，就只刷新旧卡；不能跨账号合并
         for c in self.cards:
-            if c.kind != kind:
+            if c.kind != kind or c.scope != scope or c.owner != owner:
                 continue
             if len(g & c.grams) / max(1, len(g)) >= dedup:
                 c.use_score += 1.0
@@ -335,6 +378,7 @@ class Mem:
             "type": "memory", "status": status, "created": now, "updated": now,
             "title": title, "project": "jianguo-desktop",
             "topic": topic, "kind": kind, "card_id": self._next_id(kind),
+            "scope": scope, "owner": owner,
             "keywords": keywords or [], "fires_on": fires_on or [],
             "use_score": 0, "use_hits": 0, "use_last_hit": "",
         }
@@ -375,18 +419,22 @@ class Mem:
         return True
 
     # -- 删除 ---------------------------------------------------------
-    def forget(self, text: str, min_cover: float = 0.35, lead: float = 0.1) -> dict:
+    def forget(self, text: str, min_cover: float = 0.35, lead: float = 0.1,
+               viewer: str | None = None) -> dict:
         """真删除一条记忆（用户说「忘掉我的生日」时用）。
 
         不动手删只标失效等于没忘：卡还在检索池里，下次照样被捞出来。
         判定用 2-gram 覆盖度找最像的一张，并要求它比第二名明显像（领先 lead），
         否则说明这句话对得上好几张卡，宁可说「有歧义」也不瞎删。
         """
+        who = current_viewer() if viewer is None else viewer
         qg = _grams(text)
         if not qg:
             return {"ok": False, "reason": "这句话里没有能比对的内容"}
         scored: list[tuple[float, Card]] = []
         for c in self.cards:
+            if not c.visible_to(who):
+                continue
             cover = len(qg & c.grams) / len(qg)
             if cover > 0:
                 scored.append((cover, c))
@@ -416,9 +464,11 @@ class Mem:
                 "cover": round(best_cover, 2), "path": str(best.path)}
 
     # -- 给大模型看的摘要 ---------------------------------------------
-    def pinned_block(self, k: int = 3, via: str = "pin") -> str:
-        """pin 卡的常驻段：每次对话都进 system，不参与检索竞争。"""
-        pins = [c for c in self.cards if c.pinned and c.status not in ("失效", "作废")]
+    def pinned_block(self, k: int = 3, via: str = "pin", viewer: str | None = None) -> str:
+        """pin 卡的常驻段：每次对话都进 system，不参与检索竞争；私卡只对本人常驻。"""
+        who = current_viewer() if viewer is None else viewer
+        pins = [c for c in self.cards
+                if c.pinned and c.visible_to(who) and c.status not in ("失效", "作废")]
         if not pins:
             return ""
         pins.sort(key=lambda c: (-self.eff_use(c), c.id))
@@ -428,12 +478,14 @@ class Mem:
         out += [f"- {c.title}｜{_digest(c.body)}" for c in pins]
         return "\n".join(out)
 
-    def brief(self, text: str, k: int = 5, via: str = "agent") -> str:
+    def brief(self, text: str, k: int = 5, via: str = "agent",
+              viewer: str | None = None) -> str:
+        who = current_viewer() if viewer is None else viewer
         parts: list[str] = []
-        pin = self.pinned_block()
+        pin = self.pinned_block(viewer=who)
         if pin:
             parts.append(pin)
-        rows = self.search(text, k=k, record=True, via=via)
+        rows = self.search(text, k=k, record=True, via=via, viewer=who)
         if rows:
             out = ["相关旧事（按相关度取，不按时间取；冲突时以这条会话里用户新说的为准）："]
             for r in rows:
