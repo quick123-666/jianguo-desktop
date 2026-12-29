@@ -93,6 +93,18 @@ def _allow_pipeline_fallback(app, cmd: str, res: dict, role: str) -> bool:
     return tools.looks_multi_step(cmd)
 
 
+def iteration_summary(app, task: str | None = None, action: str = "pool") -> dict:
+    """经 MCP maze_iterate 查询学科树公式迭代池（供贾建国状态查询或上层诊断调用）。"""
+    mcfg = (getattr(app, "cfg", None) or {}).get("maze") or {}
+    args = {"action": action, "domain": str(mcfg.get("domain") or "jianguo")}
+    if task:
+        args["task"] = task
+    try:
+        return get_client(app).call_tool("maze_iterate", args, timeout=15)
+    except Exception as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def run_entry(app, cmd: str) -> bool:
     """返回 True 表示已由迷宫入口处理完（含如实播报失败）；False 表示交回原 M0 技能/大脑车道。"""
     try:
@@ -147,6 +159,8 @@ def run_entry(app, cmd: str) -> bool:
             "initial_plan": initial_plan, "expect": _auto_expect(cmd),
             "use_llm": bool(role == "owner" and mcfg.get("use_llm", True)),
             "budget": budget, "llm_config": llm_cfg,
+            "use_iter": bool(mcfg.get("use_iter", True)),
+            "explore_policy": str(mcfg.get("explore_policy") or "evpi"),
         }
         if mcfg.get("server_root"):
             payload.setdefault("default_kind", "freefall")
@@ -163,7 +177,9 @@ def run_entry(app, cmd: str) -> bool:
         elapsed = float(res.get("elapsed_sec") or 0.0)
         nsteps = len(res.get("path") or [])
         app.log(f"[maze] 结果 status={status} ok={res.get('ok')} mode={res.get('mode')} "
-                f"path={nsteps} attempts={res.get('attempts')} llm={res.get('llm_calls')} trace={res.get('trace_id')}")
+                f"path={nsteps} attempts={res.get('attempts')} llm={res.get('llm_calls')} "
+                f"dead_preload={len(res.get('dead_preloaded_sigs') or [])} "
+                f"evpi_skip={res.get('evpi_skipped')} trace={res.get('trace_id')}")
 
         if status == "solved" and res.get("ok") is True:
             if sk and from_skill:
