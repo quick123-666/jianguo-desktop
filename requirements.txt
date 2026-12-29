@@ -1,0 +1,14 @@
+# 贾建国（jianguo-desktop）运行时依赖
+# Windows 10/11 + Python 3.10+（实测 Python 3.12.10）
+# 注释里的版本是 2026-12-29 本机实跑通过的版本；用 >= 方便新 Python 装
+# 离线语音/声纹（sherpa-onnx 一套模型跑 VAD / 识别 / 唤醒 / 合成 / 声纹）
+sherpa-onnx>=1.12
+numpy>=1.26
+scipy>=1.11
+sounddevice>=0.4.6
+# 回声消除（WebRTC AEC3，用 livekit 里的 rtc.AudioProcessingModule）
+livekit>=1.0
+# 系统状态工具
+psutil>=5.9
+# 唤醒判定（「贾维斯」拼音容错）
+pypinyin>=0.50

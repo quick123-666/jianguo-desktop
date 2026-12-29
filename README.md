@@ -21,6 +21,34 @@
 - 命令行等价写法：`pythonw.exe -m jd.main`（工作目录为本项目根）。
 - **双击 = 重启**：脚本会先把上一次的实例清干净再起（不清就成了两个实例：两个嗓子、抢同一个麦克风）。想「只起不清」就用上面那条命令行写法——程序自带单实例锁，已有实例在跑时会直接退出并说明原因。
 
+## 从零装（新机器 / 别人拿到仓库）
+
+仓库只放代码、文档和音色样本，**不含 Python 环境和语音模型**（约 700 MB），这两样用 `setup.ps1` 一次补齐；唯一要自备的是大模型 API Key。
+
+前提：Windows 10/11 x64、Python 3.10+（实测 3.12.10）、能上网。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+脚本幂等（已装 / 已下的会跳过），做四件事：
+1. 建 venv 到 `%LOCALAPPDATA%\Jarvis\venv`（`启动贾建国.bat` 默认就用这个路径）；
+2. 按 `requirements.txt` 装依赖（默认清华 pip 镜像；加 `-PipIndex ""` 走官方源）；
+3. 下 5 个语音模型到 `%LOCALAPPDATA%\Jarvis\models` 并逐个校验大小 + sha256：Silero VAD（端点检测）、SenseVoice int8（识别）、KWS zipformer（唤醒「嗨贾维斯」）、Kokoro multi-lang v1.1（合成）、CAM++ zh-cn（声纹）；
+4. 打印下一步怎么填 key。
+
+参数：`-VenvDir` / `-ModelsDir` 换安装位置；`-Python <python.exe>` 指定解释器；`-SkipModels` 只装依赖；`-Force` 重下模型；`-NoVerify` 跳过 sha256 校验。
+
+**大模型 Key（唯一自备项）**：智谱 `glm-4-flash`（OpenAI 兼容，`https://open.bigmodel.cn/api/paas/v4`）：
+- 环境变量：`setx ZHIPU_API_KEY "你的key"`（新开终端 / 重启程序生效）；
+- 或写进 `~/.jardesk/config.json` 的 `llm.api_key`（首次运行会自动生成这个文件，字段见 `jd/config.py` 的 DEFAULTS）。
+- 不填也能起：唤醒、识别、声纹、合成、状态条照常；对它说话只会答「我还没有接上大模型，先在配置里填一个 API Key。」。
+
+**可选 / 按机器要调的**：
+- 桌面动手（`control_desktop` / `desktop_task`）要本机另装 Freefall 仓库；没装时这两个工具报不可用，其余不受影响（路径见 `jd/tools.py` 的 `_repo()`：`~/.freefall/capsule-repo.txt` 或默认 `%LOCALAPPDATA%\Doubao\User Data\Default\.doubao\agent_mode\workspace\repos\freefall-windows`）。
+- 麦克风：默认按名字挑含 `usb audio` 的设备（`~/.jardesk/config.json` 的 `mic`）；换麦克风时改成你的设备名片段，`python probe.py` 可列设备。
+- 自检：`%LOCALAPPDATA%\Jarvis\venv\Scripts\python.exe -m jd.main --selftest --no-bar`。
+
 ### 录声纹（可选，但录了以后就能按人分权限）
 
 **推荐**：程序开着，点状态条右侧的 **「认人」** → 面板里输入名字 → 点 **「录这个名字（15 秒）」** → 连着说几句，到点自动收工。不用关程序、不用重启、不用进控制台。
@@ -166,6 +194,8 @@ python _test_mcp.py           # 全部通过
 
 ```
 项目根/                     ← 本文件所在目录
+  setup.ps1                 一键补齐：venv + requirements.txt + 5 个语音模型
+  requirements.txt          Python 依赖清单
   jd/
     config.py               配置加载（~/.jardesk/config.json，首次运行自动生成）
     audio.py                设备选择 + 48k 采集 + 降采样到 16k
