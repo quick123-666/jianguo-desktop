@@ -57,7 +57,7 @@ class Speech:
         self.kws_threshold = float(cfg.get("kws_threshold", 0.25))
         self.vad_threshold = float(cfg.get("vad_threshold", 0.5))
         self.vad_min_silence = float(cfg.get("vad_min_silence", 0.45))
-        self.sid = int(cfg.get("tts_sid", 62))       # 音色：62=低沉男声（实测基频 104Hz）
+        self.sid = int(cfg.get("tts_sid", 65))       # 音色：65=基频 154Hz（贴近介绍旁白 155Hz）；62=低沉男声 104Hz
         self.speed = float(cfg.get("tts_speed", 1.0))
         self._kws = None
         self._vad = None

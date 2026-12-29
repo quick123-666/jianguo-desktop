@@ -35,7 +35,7 @@ DEFAULTS: dict = {
     "speak": True,
     "aec": True,                 # 回声消除：播报时把自己的声音从麦克风里减掉（WebRTC APM）
     "aec_delay_ms": 40,          # 扬声器到麦克风的往返估计，实测 40 够用
-    "tts_sid": 62,               # 音色槽位（实测基频）：62/63=105Hz 低沉男声、58=118Hz、65=154Hz
+    "tts_sid": 65,               # 音色槽位（实测基频）：65=154Hz（贴近介绍旁白 155Hz）；62/63=105Hz 低沉男声、58=118Hz
     "tts_speed": 1.0,
     "log_dir": "",
 }

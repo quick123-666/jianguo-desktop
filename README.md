@@ -80,7 +80,7 @@ python -m jd.main --no-bar                # 不开窗口，只走控制台
 | 声纹 | 可用，多人分权 | CAM++ 中文 192 维 + 名册 `users.json`：多人各自注册、每句自动认人、主人/成员/陌生人三档权限；注册剔离群、阈值按质量自定、注册后必须被一句话验证，验不过自动作废 |
 | 系统监控 | 可用 | `system_status`（CPU / 内存 / 电量） |
 | 暂停聆听 | 可用 | 点「暂停」写 `~/.jardesk/paused`，跨进程可读，暂停时连 VAD 都不跑 |
-| 语音播报 | 可用，已实测出声 | kokoro 中文 TTS，音色槽位 `tts_sid`（现用 62=低沉男声，实测基频 104Hz） |
+| 语音播报 | 可用，已实测出声 | kokoro 中文 TTS，音色槽位 `tts_sid`（现用 65=基频 154Hz，贴近介绍旁白 155Hz；62=低沉男声 104Hz） |
 | **回声消除** | 可用，已实测数字 | WebRTC AEC3（`livekit-rtc` 轮子，Windows 可跑）：纯回声 ERLE 29.6 dB、人声保留 94% |
 | **文件夹式能力** | 可用 | 一个文件夹一个能力（`SKILL.md` + 可选 `tool.py` + `test.json`），三档 试用/正式/归档，能自测、转正、回滚 |
 | **MCP 服务** | 可用 | `python -m jd.mcp_server`：stdio + JSON-RPC 2.0，9 个工具露给任何 MCP 宿主 |
@@ -439,10 +439,10 @@ python _test_mcp.py           # 全部通过
 
 「只播一次」靠 `~/.jardesk/welcome.json` 标记兜底：有它就不播，就算音频文件被重新放回也不播第二次；播放失败（比如没声卡）不删文件、不落标记。
 
-自带的 `welcome/欢迎.wav` 是项目自己的 TTS（Kokoro，`tts_sid=62` 男声）合成的一句话，文稿在 `jd/welcome.py` 的 `TEXT`，同时作为状态条字幕：
+自带的 `welcome/欢迎.wav` 用的是项目介绍旁白同款沉稳中文男声（与 `_voice_ref.wav` 参考音色一致），文稿在 `jd/welcome.py` 的 `TEXT`，同时作为状态条字幕：
 
 > 你好，我是贾建国。声音录好了，从这一刻起，我认得你了。以后直接开口就行——问时间、记事情、开程序，都交给我。欢迎使用贾建国项目，很高兴认识你。
 
 播放期间的接线（防误识别）：`Desk.welcoming=True` 时 `feed()` 把麦克风音频整段丢掉，播完清空缓冲与 `hist` 并设 1.2 秒 `echo_until`，避免把自己的欢迎词当成「新注册那个人的验证句」去比声纹、三次不像把人作废。
 
-验收：`python _test_welcome.py`，退出码 0，17 项全过：自带 wav 16-bit 单声道 14.22s；设置关了不播；文件缺失不播；播放失败不删不落标记；正常播一次 → 播完文件被删 + `welcome.json` 落地 → 第二次不播；`_play_wav` 真走一遍 sounddevice；`Desk._finish_enroll` 端到端第一次触发、状态条「在说→在听」带欢迎字幕、第二次不触发、播放中麦克风音频全丢。
+验收：`python _test_welcome.py`，退出码 0，17 项全过：自带 wav 16-bit 单声道 16.60s；设置关了不播；文件缺失不播；播放失败不删不落标记；正常播一次 → 播完文件被删 + `welcome.json` 落地 → 第二次不播；`_play_wav` 真走一遍 sounddevice；`Desk._finish_enroll` 端到端第一次触发、状态条「在说→在听」带欢迎字幕、第二次不触发、播放中麦克风音频全丢。
