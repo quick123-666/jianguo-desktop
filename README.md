@@ -446,3 +446,19 @@ python _test_mcp.py           # 全部通过
 播放期间的接线（防误识别）：`Desk.welcoming=True` 时 `feed()` 把麦克风音频整段丢掉，播完清空缓冲与 `hist` 并设 1.2 秒 `echo_until`，避免把自己的欢迎词当成「新注册那个人的验证句」去比声纹、三次不像把人作废。
 
 验收：`python _test_welcome.py`，退出码 0，17 项全过：自带 wav 16-bit 单声道 16.60s；设置关了不播；文件缺失不播；播放失败不删不落标记；正常播一次 → 播完文件被删 + `welcome.json` 落地 → 第二次不播；`_play_wav` 真走一遍 sounddevice；`Desk._finish_enroll` 端到端第一次触发、状态条「在说→在听」带欢迎字幕、第二次不触发、播放中麦克风音频全丢。
+
+
+## 迷宫寻路 MCP 入口（maze-solver）
+
+`jd/main.py::_command` 在每次有效指令进入时先过独立 MCP Server `maze-solver`（`jd/maze_bridge.py` + `jd/mcp_client.py`，纯标准库 stdio JSON-RPC）：
+
+- M0 非桌面指令：经 `maze_run(is_desktop_action=False)` 留 0-LLM 直通 trace，随后继续原技能/大脑车道；
+- M1/M2 桌面指令：交 `maze_run` 在预算内搜索（熟路优先、断点续搜不重跑已成功步、出口机器探针、L2 新窗口回收、跨进程桌面互斥锁），结果直接由入口播报，不再落回 `brain.chat` 重做一遍；
+- 权限与不可逆：非 `owner` 桌面指令与不可逆/外发动作由引擎拦截，绝不触发七帽流水线兜底；
+- `brain.py` 增加同工具同参数连续失败 2 次熔断；`config.py` 默认开启 `maze.enabled`（设 `false` 完全恢复原车道）。
+
+接线考卷在 `exam_maze/`（sha256 锁 `exam_maze/exam.lock.json`，approvedBy=用户）。验收：
+
+```powershell
+& "$env:LOCALAPPDATA\Jarvis\venv\Scripts\python.exe" -X utf8 C:\Users\Administrator\.agents\skills\python-testing\scripts\exam.py score --root exam_maze
+```

@@ -206,6 +206,7 @@ class Brain:
         trace: list[dict] = []
         force_next: str | None = None
         nudged = False
+        fail_key, fail_streak = None, 0
         t0 = time.time()
         for _ in range(MAX_ROUNDS):
             if time.time() - t0 > BUDGET:      # 总时限：不许让用户干等着
@@ -263,5 +264,18 @@ class Brain:
                               "sec": result.get("sec"), "error": result.get("error")})
                 messages.append({"role": "tool", "tool_call_id": tc.get("id", ""),
                                  "content": json.dumps(result, ensure_ascii=False)[:2000]})
+                # 重复失败熔断：同一工具同一参数连续失败 2 次立即停手，不原地打转打满轮数
+                ck = (name, json.dumps(args, ensure_ascii=False, sort_keys=True))
+                if not result.get("ok"):
+                    fail_streak = fail_streak + 1 if fail_key == ck else 1
+                    fail_key = ck
+                    if fail_streak >= 2:
+                        err_txt = str(result.get("error") or "执行失败")[:60]
+                        self.last_error = "repeat_fail"
+                        self._note_focus(text, trace, False, speaker=who)
+                        return (f"我用同一种方法连续试了两次都没成功（{err_txt}），已经停下来不再硬试了，"
+                                "你换个说法或者让我换个方式再试。"), trace
+                else:
+                    fail_key, fail_streak = None, 0
         self._note_focus(text, trace, False, speaker=who)
         return "这一步有点绕，我先停一下，你说具体点。", trace
