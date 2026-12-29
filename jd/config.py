@@ -1,0 +1,73 @@
+"""配置：`~/.jardesk/config.json`，没有就按默认值生成。
+
+所有可调项集中在这里，改行为不改代码。
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+
+APP = pathlib.Path(os.environ.get("LOCALAPPDATA", pathlib.Path.home())) / "JarvisDesk"
+HOME = pathlib.Path.home() / ".jardesk"
+
+DEFAULTS: dict = {
+    "name": "先生",
+    "mic": "usb audio",          # 设备名片段；本机必须留 USB AUDIO，默认端点没有信号
+    "mic_rate": 48000,           # 采集用设备原生 48k，再降到 16k（WASAPI 打不开 16k）
+    "models": "",                # 空 = 用 %LOCALAPPDATA%\Jarvis\models（与 Jarvis 共用同一套离线模型）
+    "kws_score": 1.5,
+    "kws_threshold": 0.25,
+    "vad_threshold": 0.5,
+    "vad_min_silence": 0.45,
+    "voice_threshold": 0.55,     # 声纹相似度门槛：低于这个数不认（注册过才生效）
+    "auto_enroll": True,         # 没注册时自动攒声音样本，攒够 3 段说「认我」就启用
+    "wake_required": False,      # False=免唤醒（说内容就执行）；True=必须先喊「贾维斯」
+    "speaker_model": "",         # 空 = 用 %LOCALAPPDATA%\Jarvis\models\speaker-campplus-zh\
+    "llm": {
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-4-flash",
+        "key_env": "ZHIPU_API_KEY",
+        "api_key": "",
+    },
+    "speak": True,
+    "aec": True,                 # 回声消除：播报时把自己的声音从麦克风里减掉（WebRTC APM）
+    "aec_delay_ms": 40,          # 扬声器到麦克风的往返估计，实测 40 够用
+    "tts_sid": 62,               # 音色槽位（实测基频）：62/63=105Hz 低沉男声、58=118Hz、65=154Hz
+    "tts_speed": 1.0,
+    "log_dir": "",
+}
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(base[k], v) if isinstance(base.get(k), dict) and isinstance(v, dict) else v
+    return out
+
+
+def load() -> dict:
+    HOME.mkdir(parents=True, exist_ok=True)
+    path = HOME / "config.json"
+    if path.exists():
+        try:
+            over = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            over = {}
+        cfg = _merge(DEFAULTS, over)
+    else:
+        cfg = dict(DEFAULTS)
+        path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    if not cfg.get("models"):
+        cfg["models"] = str(pathlib.Path(os.environ.get("LOCALAPPDATA", "")) / "Jarvis" / "models")
+    if not cfg.get("log_dir"):
+        cfg["log_dir"] = str(APP / "logs")
+    pathlib.Path(cfg["log_dir"]).mkdir(parents=True, exist_ok=True)
+    return cfg
+
+
+def plan(kind: str = "schedule") -> pathlib.Path:
+    """本地数据的落盘目录：日程 / 记忆 / 作品。"""
+    d = HOME / {"schedule": "schedule", "memory": "memory", "work": "work"}.get(kind, kind)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
