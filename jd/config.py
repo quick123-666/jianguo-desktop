@@ -33,6 +33,16 @@ DEFAULTS: dict = {
         "api_key": "",
     },
     "speak": True,
+    "maze": {
+        "enabled": True,           # 每次有效指令必过独立 maze-solver MCP 入口（关掉则完全回到原技能+大脑车道）
+        "domain": "jianguo",       # 认知地图领域命名空间
+        "max_depth": 4,            # 最大岔路层数
+        "branch_k": 3,             # 每层候选分支上限
+        "max_llm_calls": 4,        # 单场搜索规划 LLM 调用次数硬顶
+        "max_seconds": 90,         # 单场搜索墙钟时间硬顶（秒）
+        "use_llm": True,           # 迷宫内静态候选失败后才允许 LLM 出岔路
+        "pipeline_fallback": True, # 迷宫未通时仅普通多步失败才兜底七帽流水线（权限/不可逆绝不兜底）
+    },
     "aec": True,                 # 回声消除：播报时把自己的声音从麦克风里减掉（WebRTC APM）
     "aec_delay_ms": 40,          # 扬声器到麦克风的往返估计，实测 40 够用
     "tts_sid": 65,               # 音色槽位（实测基频）：65=154Hz（贴近介绍旁白 155Hz）；62/63=105Hz 低沉男声、58=118Hz

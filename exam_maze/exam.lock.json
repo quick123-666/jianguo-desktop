@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "tool": "exam.py",
+  "root": "exam_maze",
+  "frozenAt": "2026-12-29T23:13:50+08:00",
+  "owner": "用户",
+  "approvedBy": "用户",
+  "note": "贾建国每次必过迷宫 MCP 入口接线考卷（惰性导入版）",
+  "files": [
+    {
+      "path": "test_maze_wiring.py",
+      "sha256": "017fa8195fe7d34586f5ccaca0d8fb7eb27024338150697db72c6e7c6bce3f08",
+      "bytes": 12960
+    }
+  ],
+  "rootHash": "a2627ca72906904a528d3211f58206d938a275a593f31b7f107d70fa60198d99",
+  "cases": [
+    {
+      "id": "test_maze_wiring.py::test_mcp_client_real_stdio_handshake_and_six_tools",
+      "file": "test_maze_wiring.py",
+      "fn": "test_mcp_client_real_stdio_handshake_and_six_tools",
+      "cls": "",
+      "kind": "positive",
+      "doc": "[positive] McpClient 用真实子进程 stdio 握手并列到 6 个迷宫工具"
+    },
+    {
+      "id": "test_maze_wiring.py::test_m0_non_desktop_passes_maze_and_reaches_brain",
+      "file": "test_maze_wiring.py",
+      "fn": "test_m0_non_desktop_passes_maze_and_reaches_brain",
+      "cls": "",
+      "kind": "positive",
+      "doc": "[positive] 非桌面闲聊也真实经过 MCP maze_run（M0 直通 0 LLM 留 trace），随后才走大脑"
+    },
+    {
+      "id": "test_maze_wiring.py::test_m1_solved_desktop_never_reaches_brain",
+      "file": "test_maze_wiring.py",
+      "fn": "test_m1_solved_desktop_never_reaches_brain",
+      "cls": "",
+      "kind": "positive",
+      "doc": "[positive] 桌面任务在迷宫判 solved 后直接播报完成，不再落进 brain.chat 重复执行"
+    },
+    {
+      "id": "test_maze_wiring.py::test_m1_skill_replay_sends_step_texts_and_marks",
+      "file": "test_maze_wiring.py",
+      "fn": "test_m1_skill_replay_sends_step_texts_and_marks",
+      "cls": "",
+      "kind": "positive",
+      "doc": "[positive] 命中多步桌面技能时转 M1 initial_plan，保留各步自身指令文本并回填技能成功次数"
+    },
+    {
+      "id": "test_maze_wiring.py::test_guest_desktop_blocked_by_real_mcp_without_fallback",
+      "file": "test_maze_wiring.py",
+      "fn": "test_guest_desktop_blocked_by_real_mcp_without_fallback",
+      "cls": "",
+      "kind": "positive",
+      "doc": "[positive] 非主人桌面指令真过 MCP 引擎被 policy 拦截，不进大脑、不走流水线兜底"
+    },
+    {
+      "id": "test_maze_wiring.py::test_maze_failure_cannot_be_reported_as_success",
+      "file": "test_maze_wiring.py",
+      "fn": "test_maze_failure_cannot_be_reported_as_success",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] 迷宫返回 not_found 时严禁播报做成，且不能悄悄落进 brain.chat 从头再做一遍"
+    },
+    {
+      "id": "test_maze_wiring.py::test_policy_denied_never_falls_back_to_pipeline",
+      "file": "test_maze_wiring.py",
+      "fn": "test_policy_denied_never_falls_back_to_pipeline",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] 权限或不可逆拒绝绝不触发七帽流水线兜底升级"
+    },
+    {
+      "id": "test_maze_wiring.py::test_dead_mcp_server_raises_bounded_and_bridge_degrades",
+      "file": "test_maze_wiring.py",
+      "fn": "test_dead_mcp_server_raises_bounded_and_bridge_degrades",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] MCP 服务端起不来时有界超时报 McpClientError，close 幂等"
+    },
+    {
+      "id": "test_maze_wiring.py::test_secret_api_key_never_written_to_trace_or_audit",
+      "file": "test_maze_wiring.py",
+      "fn": "test_secret_api_key_never_written_to_trace_or_audit",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] 传给 maze_run 的 api_key 严禁出现在任何 trace / 审计 / map 文件里"
+    },
+    {
+      "id": "test_maze_wiring.py::test_brain_repeated_identical_failure_circuit_break",
+      "file": "test_maze_wiring.py",
+      "fn": "test_brain_repeated_identical_failure_circuit_break",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] 大脑车道同一工具同一参数连续失败 2 次即熔断，不许原地打转打满轮数"
+    },
+    {
+      "id": "test_maze_wiring.py::test_desktop_busy_mutex_returns_busy_and_no_brain_retry",
+      "file": "test_maze_wiring.py",
+      "fn": "test_desktop_busy_mutex_returns_busy_and_no_brain_retry",
+      "cls": "",
+      "kind": "negative",
+      "doc": "[negative] 另一个进程持有桌面互斥锁时，迷宫返回 desktop_busy，贾建国如实播报且不重做"
+    }
+  ]
+}

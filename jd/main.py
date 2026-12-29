@@ -606,7 +606,13 @@ class Desk:
         self.start_f, self.sil = None, 0
         self.until = time.time() + AWAKE_SECONDS
 
-        # 一档：命中技能就直接回放，完全不进大模型（零 token 车道）
+        # 零档：每次有效指令必过独立迷宫 MCP 入口（M0 非桌面直通返回 False 后继续原车道；
+        # M1/M2 桌面任务在迷宫里处理完含如实播报，绝不落回大脑从头重做一遍）
+        from jd import maze_bridge
+        if maze_bridge.run_entry(self, cmd):
+            return
+
+        # 一档：非桌面或未启用迷宫时命中技能就直接回放，完全不进大模型（零 token 车道）
         if self._try_skill(cmd):
             return
 
