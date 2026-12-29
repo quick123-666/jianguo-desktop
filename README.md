@@ -198,6 +198,7 @@ python _test_mcp.py           # 全部通过
   requirements.txt          Python 依赖清单
   jd/
     config.py               配置加载（~/.jardesk/config.json，首次运行自动生成）
+    welcome.py              首次认证录制完成后的欢迎语音：只播一次，播完删音频文件
     audio.py                设备选择 + 48k 采集 + 降采样到 16k
     speech.py               VAD / 识别 / TTS 模型装载与调用
     wake.py                 唤醒判定（字面 + 拼音容错）
@@ -215,6 +216,7 @@ python _test_mcp.py           # 全部通过
     single.py               单实例锁：同一台机器只许一个在听麦克风
   archive/                  已撤功能留档（earthwin.py / geo.py = 原「地球此刻」）
   voices/                   音色试听样本（男声58/62/63/65.wav）
+  welcome/欢迎.wav           第一次声纹认证录制完成后播一遍的欢迎语音（14.2 秒，sid=62 男声）
   probe.py                  环境探测
   selftest.py / diag_*.py / net_probe*.py / test_voice*.py / grab_win.py / click_bar.py   诊断与验收脚本
 ```
@@ -227,6 +229,7 @@ python _test_mcp.py           # 全部通过
 - 会话上下文：`~/.jardesk/memory/dialog.jsonl`
 - 名册（多人声纹）：`~/.jardesk/users.json`；候选段：`~/.jardesk/voiceprint-candidate.json`；旧版单人 `voiceprint.json` 仅在首次迁移时读
 - 暂停标志：`~/.jardesk/paused`；置顶标志：`~/.jardesk/pinned`；单实例锁：`~/.jardesk/jianguo.lock`
+- 欢迎语音已播标记：`~/.jardesk/welcome.json`（有它就不再播第二次）
 - 日志：`%LOCALAPPDATA%\JarvisDesk\logs\desk-YYYYMMDD.log`
 - 数据缓存：`%LOCALAPPDATA%\JarvisDesk\cache\`
 - 语音模型：`%LOCALAPPDATA%\Jarvis\models\`（与 GDDXX-Jarvis 共用，不重复下载）
@@ -422,3 +425,24 @@ python _test_mcp.py           # 全部通过
 | 技能/执行史 | 保持共享（`kind=skill` 按 shared 写，所有账号可回放） |
 
 验收：`python _test_memory_scope.py` 退出码 0，9 组 26 项全过（私卡默认归属、跨账号不可见、共享两边可见、同文不合并、删除按可见性、未识别看不到私卡、对话隔离、断点分开、system 注入、日程过滤）；`_test_memory.py` / `_test_gaps.py` / `_test_multistep.py` / `_test_abilities.py` 退出码 0。
+
+## 首次认证录制完成后的欢迎语音（2026-12-29 晚补）
+
+第一次声纹认证录制录好（面板「录这个名字（15 秒）」、语音「认我」/「我叫X」、或 `--enroll` 任意一条路成功）之后，自动播一遍欢迎语音——欢迎使用贾建国项目；播完把这份音频文件从磁盘删掉，只播这一次。
+
+两个设置（`~/.jardesk/config.json`，缺省即生效，见 `jd/config.py` DEFAULTS）：
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `welcome_after_enroll` | `true` | 第一次认证录制完成后播不播欢迎语音；设 `false` 关掉 |
+| `welcome_audio` | `""` | 自定义欢迎语音（16-bit PCM 单声道 wav）；空 = 项目自带 `welcome/欢迎.wav` |
+
+「只播一次」靠 `~/.jardesk/welcome.json` 标记兜底：有它就不播，就算音频文件被重新放回也不播第二次；播放失败（比如没声卡）不删文件、不落标记。
+
+自带的 `welcome/欢迎.wav` 是项目自己的 TTS（Kokoro，`tts_sid=62` 男声）合成的一句话，文稿在 `jd/welcome.py` 的 `TEXT`，同时作为状态条字幕：
+
+> 你好，我是贾建国。声音录好了，从这一刻起，我认得你了。以后直接开口就行——问时间、记事情、开程序，都交给我。欢迎使用贾建国项目，很高兴认识你。
+
+播放期间的接线（防误识别）：`Desk.welcoming=True` 时 `feed()` 把麦克风音频整段丢掉，播完清空缓冲与 `hist` 并设 1.2 秒 `echo_until`，避免把自己的欢迎词当成「新注册那个人的验证句」去比声纹、三次不像把人作废。
+
+验收：`python _test_welcome.py`，退出码 0，17 项全过：自带 wav 16-bit 单声道 14.22s；设置关了不播；文件缺失不播；播放失败不删不落标记；正常播一次 → 播完文件被删 + `welcome.json` 落地 → 第二次不播；`_play_wav` 真走一遍 sounddevice；`Desk._finish_enroll` 端到端第一次触发、状态条「在说→在听」带欢迎字幕、第二次不触发、播放中麦克风音频全丢。

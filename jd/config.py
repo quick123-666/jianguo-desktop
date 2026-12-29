@@ -22,6 +22,8 @@ DEFAULTS: dict = {
     "vad_min_silence": 0.45,
     "voice_threshold": 0.55,     # 声纹相似度门槛：低于这个数不认（注册过才生效）
     "auto_enroll": True,         # 没注册时自动攒声音样本，攒够 3 段说「认我」就启用
+    "welcome_after_enroll": True,  # 第一次声纹认证录制完成后播一遍欢迎语音（播完自动删掉音频文件，只播一次）
+    "welcome_audio": "",         # 自定义欢迎语音（16-bit wav）；空 = 项目自带 welcome\欢迎.wav
     "wake_required": False,      # False=免唤醒（说内容就执行）；True=必须先喊「贾维斯」
     "speaker_model": "",         # 空 = 用 %LOCALAPPDATA%\Jarvis\models\speaker-campplus-zh\
     "llm": {

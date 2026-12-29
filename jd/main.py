@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from jd import audio, brain, config, speech, tools, users, voice, wake  # noqa: E402
+from jd import audio, brain, config, speech, tools, users, voice, wake, welcome  # noqa: E402
 
 
 def too_short(text: str, limit: int = 3) -> bool:
@@ -100,6 +100,7 @@ class Desk:
         self.paused_file = config.HOME / "paused"     # 存在即暂停聆听（跨进程可读）
         self.noise_rms = float(cfg.get("noise_rms", NOISE_RMS))   # 段能量下限，低于当噪声
         self.enrolling = 0.0                          # 录声纹的结束时间（0 = 没在录）
+        self.welcoming = False                        # 正在放欢迎语音（期间麦克风全丢，别把自己的欢迎词当说话）
         self.enroll_raw: list[np.ndarray] = []
         self.enroll_seconds = 15.0
         self.enroll_name = ""                         # 这次录声纹是给谁录（空 = 自动起名）
@@ -152,6 +153,8 @@ class Desk:
         if self.enrolling:                        # 录声纹期间：只收原始音频，不判人声也不识别
             if time.time() < self.enrolling:
                 self.enroll_raw.append(np.asarray(block, dtype=np.float32))
+            return
+        if self.welcoming:                        # 放欢迎语音期间：麦克风全丢（含自己的回声）
             return
         x = np.asarray(block, dtype=np.float32)
         if self.aec is not None:                 # 先把自己播出去的声音减掉，再判人声
@@ -375,6 +378,36 @@ class Desk:
             else:
                 self.bar.hint(str(res.get("error")))
         self._voice_info_push()
+        if cmd == "activate" and res.get("ok"):
+            self._maybe_welcome()
+
+    def _maybe_welcome(self) -> None:
+        """第一次声纹认证录制完成：放一遍欢迎语音，只放一次，播完把音频文件删掉。
+
+        放的时候把麦克风整段丢掉（``self.welcoming``），否则自己的欢迎词会被当成「刚注册那个人
+        的验证句」拿去比声纹，可能把刚录好的人直接判三次不像作废。
+        """
+        if not welcome.pending(self.cfg):
+            return
+        self.welcoming = True
+        self._state("在说")
+        self._sub(welcome.TEXT)
+        if self.bar:
+            self.bar.hint("欢迎使用贾建国项目")
+        t0 = time.time()
+        res = welcome.play_once(self.cfg, log=self.log)
+        self.log(f"[welcome] {res}")
+        if res.get("played"):
+            self.log(f"[welcome] 欢迎语音播完 {time.time() - t0:.1f}s，音频文件已删={res.get('deleted')}")
+        # 放完把这段时间积下的回流全清掉，别拿去识人或当声纹样本
+        self._buf = np.zeros(0, np.float32)
+        self.hist.clear()
+        self.start_f, self.sil = None, 0
+        self.echo_until = time.time() + 1.2
+        self.welcoming = False
+        self._state("在听")
+        if self.bar:
+            self.bar.hint(self._hint_text())
 
     def _finish_enroll(self) -> None:
         """面板录制到点：切段、注册成指定名字（同一套剔离群 + 定阈值 + 待确认）。"""
@@ -408,6 +441,8 @@ class Desk:
             else:
                 self.bar.hint(f"「{name}」{res.get('error')}")
         self._voice_info_push()
+        if res.get("ok"):
+            self._maybe_welcome()
 
     # -- 状态机 -------------------------------------------------------
     def _segment(self, samples: np.ndarray) -> None:
@@ -440,6 +475,8 @@ class Desk:
                 msg = str(res.get("error"))
             self.log(f"[voice] 注册 {name} → {res}")
             self._reply_out(msg)
+            if res.get("ok"):
+                self._maybe_welcome()
             return
         # 「都有谁」：报一遍名册
         if any(k in low for k in ("都有谁", "谁注册了", "几个人", "名册", "用户列表")):
@@ -481,6 +518,8 @@ class Desk:
                 msg = str(res.get("error"))
             self.log(f"[voice] 启用 {res}")
             self._reply_out(msg)
+            if res.get("ok"):
+                self._maybe_welcome()
             return
         # 攒样本见 _collecting()：一个人都没注册时边听边攒，且不在播报（否则把自己的声音当成主人）
         # 再加一条：短句不攒。噪声常被识别成一两个字（「嗯」「啊」），那是噪声不是人。
@@ -743,6 +782,13 @@ def enroll(cfg: dict, seconds: float = 12.0) -> int:
         if res.get("ok"):
             bar.state("待命")
             bar.hint(f"声纹已录好（{res['segments']} 段，判定线 {res['threshold']}）")
+            if welcome.pending(cfg):
+                bar.state("在说")
+                bar.subtitle(welcome.TEXT)
+                print("[welcome] 第一次录好声纹，播欢迎语音…", flush=True)
+                w = welcome.play_once(cfg, log=lambda s: print(s, flush=True))
+                print(f"[welcome] {w}", flush=True)
+                bar.state("待命")
             print("[enroll] 录好了。重启后对着它随便说一句，它会拿这句话确认是不是你；"
                   "没通过会自动作废，不会把你挡在外面。", flush=True)
             time.sleep(2.5)
