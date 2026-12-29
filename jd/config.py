@@ -36,6 +36,8 @@ DEFAULTS: dict = {
     "maze": {
         "enabled": True,           # 每次有效指令必过独立 maze-solver MCP 入口（关掉则完全回到原技能+大脑车道）
         "domain": "jianguo",       # 认知地图领域命名空间
+        "use_iter": True,          # 学科树公式迭代系统：Beta 后验/F270 升降级/F266 RRF 多路线池/F186 死路预载与成功赦免/槽位泛化
+        "explore_policy": "evpi",  # F228 EVPI 信息价值探索门控（fixed 则退回原固定预算惰性探索）
         "max_depth": 4,            # 最大岔路层数
         "branch_k": 3,             # 每层候选分支上限
         "max_llm_calls": 4,        # 单场搜索规划 LLM 调用次数硬顶
