@@ -20,7 +20,7 @@ _CLIENT_LOCK = threading.Lock()
 
 _QUESTION_RE = re.compile(r"^\s*(怎么|如何|为什么|为啥|是什么|什么叫|会不会|能不能介绍一下)")
 _DESKTOP_VERB_RE = re.compile(
-    r"(打开|启动|关闭|关掉|点击|点开|输入|打字|按下|按一下|滚动|切换|最小化|最大化|切换到)"
+    r"(打开|启动|关闭|关掉|点击|点开|输入|打字|按下|按一下|滚动|切换|最小化|最大化|切换到|重启|关机|注销)"
 )
 _IRREVERSIBLE_RE = re.compile(r"(Remove-Item|rm\s+-rf|不可逆|删除目录|删除文件|格式化|发邮件|发送邮件)")
 
@@ -184,8 +184,11 @@ def run_entry(app, cmd: str) -> bool:
                         skills.learn(cmd, learn_steps, True, elapsed)
             except Exception as exc:
                 app.log(f"[maze] 技能沉淀失败不影响播报：{type(exc).__name__}: {exc}")
-            reply = (f"做好了，迷宫一次走通，用时 {elapsed:.1f} 秒。" if nsteps <= 1
-                     else f"做好了，迷宫换了岔路用 {nsteps} 步走到出口，已经做成的步骤没有重做，用时 {elapsed:.1f} 秒。")
+            attempts = int(res.get("attempts") or nsteps)
+            if attempts > nsteps:
+                reply = f"做好了，迷宫试了 {attempts} 次走到出口（生效 {nsteps} 步），用时 {elapsed:.1f} 秒。"
+            else:
+                reply = f"做好了，迷宫一次走通，用时 {elapsed:.1f} 秒。"
             app._reply_out(reply)
             return True
 
@@ -202,6 +205,7 @@ def run_entry(app, cmd: str) -> bool:
 
         # 非主人权限拒绝 / 策略或不可逆拒绝：绝不兜底升级，如实说明
         if role != "owner":
+            app.log(f"[maze] 权限拦截 role={role} status={status} blocked={res.get('blocked')} trace={res.get('trace_id')}")
             app._reply_out(f"「{getattr(app, 'actor', '') or '这位朋友'}」没有动手权限，只有主人能让我操作桌面。")
             return True
 

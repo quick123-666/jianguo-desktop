@@ -135,7 +135,8 @@ class McpClient:
         pathlib.Path(self.home).mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         pp = str(self.root)
-        env["PYTHONPATH"] = pp + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        env["PYTHONPATH"] = pp
+        env.pop("PYTHONPYCACHEPREFIX", None)
         env["MAZE_HOME"] = str(self.home)
         env["PYTHONUTF8"] = "1"
         try:
