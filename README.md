@@ -370,3 +370,10 @@ python _test_mcp.py           # 全部通过
 | **多人声纹** | `python _test_users.py` | 退出码 0，13 组约 30 项全过：三人各自注册、交叉相似度 0.13~0.42 不串、各自认回自己（0.86~0.89）、陌生人 0.30 被挡、同一嗓子注册两个名字被判「太接近」、重名/空名被拒、改名/改角色、落盘重读一致、待确认链、删人后不再被认、权限三档、旧单人文件自动迁移且向量仍能认人、清空后谁都能用 |
 | **面板成员列表** | `python _test_panel.py` | 退出码 0，9 组全过：没人时「还没认人」+0 行、两人时 2 行且「小芳 成员·3段·线0.65·待确认」、录中文案「正在录「老李」…还剩 9 秒」、输名字点录 → `enroll|老李`、行内「删」→`remove|小芳`、「改成主人」→`role|小芳|owner` |
 | **多人自验证** | `python _test_verify_flow.py` | 退出码 0，A/B/C 三段全过：本人音色 0.82 通过并写 `verified`；外人 0.15 被挡且只记 1 次失败、人还在；fail=2 再灌一次 → 「连续 3 次不像，注册作废」且名册清空（含「名册落盘后能读回」自检） |
+
+## 目标保真与结果判定修复（2026-12-29 晚）
+
+- `jd/speech.py` 增加 ASR 应用名纠错：`肉包浏览器/斗包/都包/逗包/豆宝 → 豆包浏览器`，入口为 `fix_text()`，`Speech.text()` 统一过一遍。
+- `jd/brain.py` 系统提示新增两条：应用名按用户原话传给工具（「豆包浏览器」不得降级成「打开浏览器」）；`ok=false` / `unverified=true` 时禁止回复成功。
+- `jd/tools.py` `_dispatch_single` 解析 Freefall 返回 JSON 的 `meta.status`：`max_turns / unverified / asked` 一律改判 `ok=false` 并标 `unverified=true`；`instant-local` 的 `Launched / Opened shortcut` 标 `confirm=started-not-confirmed`。
+- 验收：`python _test_multistep.py` 退出码 0；`fix_text` + `_dispatch_single` 假返回断言通过；真实 `Brain.chat("豆包浏览器")` 返回「豆包浏览器已经打开了。」trace 为 `control_desktop`、`打开豆包浏览器`、`ok=True`、3.26s。

@@ -145,7 +145,30 @@ def _dispatch_single(text: str, dry_run: bool, timeout: int, tail: int = 1500) -
     res["dry_run"] = dry_run
     res["route"] = "dispatch"
     body = res.get("output") or ""
-    if res.get("ok") and "Launched" in body:
+    data = None
+    idx = body.find("{")
+    if idx >= 0:
+        try:
+            data = json.loads(body[idx:])
+        except Exception:  # noqa: BLE001
+            data = None
+    if isinstance(data, dict):
+        res["channel"] = data.get("channel") or ""
+        meta = data.get("meta") or {}
+        status = meta.get("status") or ""
+        if status:
+            res["status"] = status
+        # 视觉车道「跑满轮数 / 未确认 / 反问」不等于做成；以前 controller 把它们都算 ok=True，
+        # 导致工具明明没做成、大脑却照着回复「已经打开了」。这里按实战口径改成失败。
+        if not dry_run and res["channel"] == "freefall-screen" and status in {"max_turns", "unverified", "asked"}:
+            res["ok"] = False
+            res["unverified"] = True
+            res["error"] = f"Freefall 视觉车道没有确认做完（状态：{status}），不能当作已成功"
+        if res.get("ok") and res["channel"] == "instant-local":
+            detail = data.get("output") or ""
+            if "Launched" in detail or "Opened shortcut" in detail:
+                res["confirm"] = "started-not-confirmed"
+    elif res.get("ok") and "Launched" in body:
         res["confirm"] = "started-not-confirmed"
     return res
 

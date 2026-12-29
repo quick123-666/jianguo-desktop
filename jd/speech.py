@@ -27,6 +27,28 @@ KEYWORDS = [
 
 TAG = re.compile(r"<\|[^|]*\|>")
 
+# SenseVoice 对短中文应用名的常见误听：按整词优先替换，再兜底单字误听。
+ASR_FIXES = (
+    ("肉包浏览器", "豆包浏览器"),
+    ("肉包电脑", "豆包电脑"),
+    ("斗包浏览器", "豆包浏览器"),
+    ("都包浏览器", "豆包浏览器"),
+    ("逗包浏览器", "豆包浏览器"),
+    ("豆宝浏览器", "豆包浏览器"),
+    ("肉包", "豆包"),
+    ("斗包", "豆包"),
+    ("都包", "豆包"),
+    ("逗包", "豆包"),
+    ("豆宝", "豆包"),
+)
+
+
+def fix_text(text: str) -> str:
+    out = (text or "").strip()
+    for wrong, right in ASR_FIXES:
+        out = out.replace(wrong, right)
+    return out
+
 
 class Speech:
     def __init__(self, cfg: dict):
@@ -90,7 +112,7 @@ class Speech:
         st = rec.create_stream()
         st.accept_waveform(SR, samples.astype(np.float32))
         rec.decode_stream(st)
-        return TAG.sub("", st.result.text).strip()
+        return fix_text(TAG.sub("", st.result.text).strip())
 
     # -- 合成 ---------------------------------------------------------
     def tts(self):
