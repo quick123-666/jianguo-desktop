@@ -31,8 +31,9 @@ models = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Jarvis" / "models"
 for rel in [
     "silero_vad.onnx",
     "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09/model.int8.onnx",
-    "sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01/tokens.txt",
-    "kokoro-multi-lang-v1_1/model.onnx",
+    "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20/tokens.txt",
+    "matcha-icefall-zh-en/model-steps-3.onnx",
+    "vocos-16khz-univ.onnx",
 ]:
     print("OK  " if (models / rel).exists() else "MISS", rel)
 

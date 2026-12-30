@@ -2,7 +2,7 @@
 
 贾维斯形态的本地语音助手：**一条屏底状态条，别的一概不占屏**。
 
-- 听声、切句、识别、声纹、合成全部离线跑在本机（sherpa-onnx / silero / kokoro）。
+- 听声、切句、识别、声纹、合成全部离线跑在本机（sherpa-onnx / silero / matcha-tts）。
 - 理解与决策交给大模型（智谱 glm-4-flash，OpenAI 兼容 function calling）。
 - 真实操作桌面交给本机已装好的 Freefall（子进程派单，零额外 token 的 instant 车道）。
 - 不含全息、3D、手势、皮肤动画等任何视觉演示。原「地球此刻」窗口已于 2026-12-29 撤除，代码留档在 `archive/`。
@@ -23,7 +23,7 @@
 
 ## 从零装（新机器 / 别人拿到仓库）
 
-仓库只放代码、文档和音色样本，**不含 Python 环境和语音模型**（约 700 MB），这两样用 `setup.ps1` 一次补齐；唯一要自备的是大模型 API Key。
+仓库只放代码、文档和音色样本，**不含 Python 环境和语音模型**（约 430 MB），这两样用 `setup.ps1` 一次补齐；唯一要自备的是大模型 API Key。
 
 前提：Windows 10/11 x64、Python 3.10+（实测 3.12.10）、能上网。
 
@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 脚本幂等（已装 / 已下的会跳过），做四件事：
 1. 建 venv 到 `%LOCALAPPDATA%\Jarvis\venv`（`启动贾建国.bat` 默认就用这个路径）；
 2. 按 `requirements.txt` 装依赖（默认清华 pip 镜像；加 `-PipIndex ""` 走官方源）；
-3. 下 5 个语音模型到 `%LOCALAPPDATA%\Jarvis\models` 并逐个校验大小 + sha256：Silero VAD（端点检测）、SenseVoice int8（识别）、KWS zipformer（唤醒「嗨贾维斯」）、Kokoro multi-lang v1.1（合成）、CAM++ zh-cn（声纹）；
+3. 下语音模型到 `%LOCALAPPDATA%\Jarvis\models` 并逐个校验大小 + sha256：Silero VAD（端点检测）、SenseVoice int8（识别）、KWS zipformer（唤醒「嗨贾建国」）、Matcha-TTS zh-en（合成，配 Vocos 16k 声码器）、CAM++ zh-cn（声纹）；
 4. 打印下一步怎么填 key。
 
 参数：`-VenvDir` / `-ModelsDir` 换安装位置；`-Python <python.exe>` 指定解释器；`-SkipModels` 只装依赖；`-Force` 重下模型；`-NoVerify` 跳过 sha256 校验。
@@ -80,7 +80,7 @@ python -m jd.main --no-bar                # 不开窗口，只走控制台
 | 声纹 | 可用，多人分权 | CAM++ 中文 192 维 + 名册 `users.json`：多人各自注册、每句自动认人、主人/成员/陌生人三档权限；注册剔离群、阈值按质量自定、注册后必须被一句话验证，验不过自动作废 |
 | 系统监控 | 可用 | `system_status`（CPU / 内存 / 电量） |
 | 暂停聆听 | 可用 | 点「暂停」写 `~/.jardesk/paused`，跨进程可读，暂停时连 VAD 都不跑 |
-| 语音播报 | 可用，已实测出声 | kokoro 中文 TTS，音色槽位 `tts_sid`（现用 65=基频 154Hz，贴近介绍旁白 155Hz；62=低沉男声 104Hz） |
+| 语音播报 | 可用，已实测出声 | Matcha-TTS zh-en（`matcha-icefall-zh-en` + `vocos-16khz-univ.onnx`，16 kHz），替换旧 Kokoro v1.1；旧 `tts_sid` 音色槽位仅保留兼容不再生效 |
 | **回声消除** | 可用，已实测数字 | WebRTC AEC3（`livekit-rtc` 轮子，Windows 可跑）：纯回声 ERLE 29.6 dB、人声保留 94% |
 | **文件夹式能力** | 可用 | 一个文件夹一个能力（`SKILL.md` + 可选 `tool.py` + `test.json`），三档 试用/正式/归档，能自测、转正、回滚 |
 | **MCP 服务** | 可用 | `python -m jd.mcp_server`：stdio + JSON-RPC 2.0，9 个工具露给任何 MCP 宿主 |
@@ -463,3 +463,9 @@ python _test_mcp.py           # 全部通过
 ```powershell
 & "$env:LOCALAPPDATA\Jarvis\venv\Scripts\python.exe" -X utf8 C:\Users\Administrator\.agents\skills\python-testing\scripts\exam.py score --root exam_maze
 ```
+
+### 2026-12-30 汇报声音与文案升级
+
+- 语音合成从 Kokoro v1.1 切到 Matcha-TTS zh-en：`matcha-icefall-zh-en/model-steps-3.onnx` + `vocos-16khz-univ.onnx`（16 kHz，单说话人）；旧 `tts_sid`/`tts_speed` 中的 `tts_sid` 保留兼容但不再生效。
+- `jd/maze_bridge.py` 的播报只讲任务结果：成功说“做好了：<任务>。用时 N 秒。”，失败说“这次没做成：<任务>。我已经停下来了。”，不再提“迷宫 / 七帽流水线 / 出口”等执行过程词；内部日志与函数名不变。
+- 验收：`check_speech_tts.py` 与 `check_maze_reply.py` 均 exit 0，`pytest exam_maze` 11 passed，`python -m jd.main --selftest --no-bar` exit 0。

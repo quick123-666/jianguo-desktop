@@ -202,9 +202,9 @@ def run_entry(app, cmd: str) -> bool:
                 app.log(f"[maze] 技能沉淀失败不影响播报：{type(exc).__name__}: {exc}")
             attempts = int(res.get("attempts") or nsteps)
             if attempts > nsteps:
-                reply = f"做好了，迷宫试了 {attempts} 次走到出口（生效 {nsteps} 步），用时 {elapsed:.1f} 秒。"
+                reply = f"做好了：{cmd}。用时 {elapsed:.1f} 秒。"
             else:
-                reply = f"做好了，迷宫一次走通，用时 {elapsed:.1f} 秒。"
+                reply = f"做好了：{cmd}。用时 {elapsed:.1f} 秒。"
             app._reply_out(reply)
             return True
 
@@ -232,13 +232,13 @@ def run_entry(app, cmd: str) -> bool:
             except Exception as exc:
                 pr = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
             if pr.get("ok"):
-                app._reply_out("迷宫里的近路没走通，换七帽流水线绕路做成了。")
+                app._reply_out(f"做好了：{cmd}。")
                 return True
-            app._reply_out(f"这个活迷宫里试了 {res.get('attempts', nsteps)} 步、流水线绕路也没走通，已经停下来没再乱点，这次没做成。")
+            app._reply_out(f"这次没做成：{cmd}。我已经停下来了。")
             return True
 
         reason = res.get("error") or status or "未找到出口"
-        app._reply_out(f"这次没做成：我在迷宫里试了 {res.get('attempts', nsteps)} 步都没到出口，已经停下来没再乱动。")
+        app._reply_out(f"这次没做成：{cmd}。我已经停下来了。")
         app.log(f"[maze] 未达成原因：{reason}")
         return True
     except Exception as exc:

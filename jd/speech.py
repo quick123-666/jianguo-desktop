@@ -1,4 +1,4 @@
-"""离线语音模型：唤醒（KWS）、端点检测（VAD）、识别（SenseVoice）、合成（Kokoro）。
+"""离线语音模型：唤醒（KWS）、端点检测（VAD）、识别（SenseVoice）、合成（Matcha-TTS）。
 
 模型文件与已装好的 Jarvis 共用同一份，不再下载第二遍：
     %LOCALAPPDATA%\\Jarvis\\models
@@ -16,7 +16,8 @@ SR = 16000
 
 KWS_DIRNAME = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
 ASR_DIRNAME = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09"
-TTS_DIRNAME = "kokoro-multi-lang-v1_1"
+TTS_DIRNAME = "matcha-icefall-zh-en"
+TTS_VOCODER = "vocos-16khz-univ.onnx"
 
 # 唤醒词：sherpa 中文 KWS 要带声调的拼音串。末尾 [score, threshold] 可按关键词微调。
 KEYWORDS = [
@@ -60,7 +61,7 @@ class Speech:
         self.kws_threshold = float(cfg.get("kws_threshold", 0.25))
         self.vad_threshold = float(cfg.get("vad_threshold", 0.5))
         self.vad_min_silence = float(cfg.get("vad_min_silence", 0.45))
-        self.sid = int(cfg.get("tts_sid", 65))       # 音色：65=基频 154Hz（贴近介绍旁白 155Hz）；62=低沉男声 104Hz
+        self.sid = 0  # Matcha zh-en 为单说话人，保留字段兼容旧配置
         self.speed = float(cfg.get("tts_speed", 1.0))
         self._kws = None
         self._vad = None
@@ -121,16 +122,7 @@ class Speech:
     def tts(self):
         if self._tts is None:
             d = self.root / TTS_DIRNAME
-            cfg = sherpa_onnx.OfflineTtsConfig(
-                model=sherpa_onnx.OfflineTtsModelConfig(
-                    kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
-                        model=str(d / "model.onnx"), voices=str(d / "voices.bin"),
-                        tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data"),
-                        dict_dir=str(d / "dict"),
-                        lexicon=f"{d / 'lexicon-us-en.txt'},{d / 'lexicon-zh.txt'}"),
-                    num_threads=2),
-                rule_fsts=f"{d / 'date-zh.fst'},{d / 'phone-zh.fst'},{d / 'number-zh.fst'}",
-            )
+            cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(acoustic_model=str(d / "model-steps-3.onnx"), vocoder=str(self.root / TTS_VOCODER), lexicon=str(d / "lexicon.txt"), tokens=str(d / "tokens.txt")), num_threads=2), rule_fsts=f"{d / 'date-zh.fst'},{d / 'phone-zh.fst'},{d / 'number-zh.fst'}")
             self._tts = sherpa_onnx.OfflineTts(cfg)
         return self._tts
 

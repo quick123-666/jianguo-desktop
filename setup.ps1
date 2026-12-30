@@ -1,6 +1,6 @@
 ﻿<#
-贾建国（jianguo-desktop）一键补齐运行环境：建 venv → 装 requirements.txt → 下 5 个语音模型。
-仓库里不放 venv 和模型（约 700 MB），新机器 / 别人下载后用这个脚本补齐；唯一要自备的是大模型 API Key（ZHIPU_API_KEY）。
+贾建国（jianguo-desktop）一键补齐运行环境：建 venv → 装 requirements.txt → 下语音模型。
+仓库里不放 venv 和模型（约 430 MB），新机器 / 别人下载后用这个脚本补齐；唯一要自备的是大模型 API Key（ZHIPU_API_KEY）。
 
 用法：
   powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -90,7 +90,7 @@ Write-Ok "依赖装好"
 if ($SkipModels) {
     Write-Warn2 "-SkipModels：跳过模型下载"
 } else {
-    Write-Step "4/4 下语音模型到 $ModelsDir（约 700 MB，可重复跑：已存在且校验通过就跳过）"
+    Write-Step "4/4 下语音模型到 $ModelsDir（约 430 MB，可重复跑：已存在且校验通过就跳过）"
     if (-not (Test-Path -LiteralPath $ModelsDir)) { New-Item -ItemType Directory -Path $ModelsDir -Force | Out-Null }
 
     $files = @(
@@ -105,15 +105,17 @@ if ($SkipModels) {
             'https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09/resolve/main/tokens.txt') },
         @{ rel = 'speaker-campplus-zh\3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx'; size = 28281139; sha = 'e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25'; urls = @(
             'https://hf-mirror.com/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
-            'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx') }
+            'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx') },
+        @{ rel = 'vocos-16khz-univ.onnx'; size = 53882848; sha = 'b599142a1fb8ff03de3e84ac35ff537c619e56f4267a6fe894851a42844acf9e'; urls = @(
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx') }
     )
     $dirs = @(
         @{ dir = 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20';
            url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2';
            need = @('tokens.txt', 'encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx', 'decoder-epoch-13-avg-2-chunk-16-left-64.onnx', 'joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx') },
-        @{ dir = 'kokoro-multi-lang-v1_1';
-           url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2';
-           need = @('model.onnx', 'voices.bin', 'tokens.txt', 'espeak-ng-data') }
+        @{ dir = 'matcha-icefall-zh-en';
+           url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2';
+           need = @('model-steps-3.onnx', 'lexicon.txt', 'tokens.txt', 'date-zh.fst', 'phone-zh.fst', 'number-zh.fst') }
     )
 
     $curl = (Get-Command curl.exe -ErrorAction SilentlyContinue)
