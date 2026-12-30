@@ -469,3 +469,9 @@ python _test_mcp.py           # 全部通过
 - 语音合成从 Kokoro v1.1 切到 Matcha-TTS zh-en：`matcha-icefall-zh-en/model-steps-3.onnx` + `vocos-16khz-univ.onnx`（16 kHz，单说话人）；旧 `tts_sid`/`tts_speed` 中的 `tts_sid` 保留兼容但不再生效。
 - `jd/maze_bridge.py` 的播报只讲任务结果：成功说“做好了：<任务>。用时 N 秒。”，失败说“这次没做成：<任务>。我已经停下来了。”，不再提“迷宫 / 七帽流水线 / 出口”等执行过程词；内部日志与函数名不变。
 - 验收：`check_speech_tts.py` 与 `check_maze_reply.py` 均 exit 0，`pytest exam_maze` 11 passed，`python -m jd.main --selftest --no-bar` exit 0。
+
+### 2026-12-30 打开豆包浏览器防卡优化
+
+- `jd/speech.py` 的 `ASR_FIXES` 补上「动宝浏览器→豆包浏览器」「动宝电脑→豆包电脑」「动宝→豆包」，避免 SenseVoice 把「打开豆包浏览器」误听成「打开动宝浏览器」。
+- `jd/maze_bridge.py` 的 `_auto_expect` 为「豆包浏览器」补 `window_exists` 窗口出口探针；首步打开后立即判完成，不再继续点任务栏并耗尽 90 秒预算。
+- 验收：`check_asr_fix.py`、`check_browser_expect.py`、`check_maze_reply.py` 均 exit 0；`pytest -q` 11 passed；`python -m jd.main --selftest --no-bar` exit 0；端到端 `maze_run` 打开豆包浏览器 `status=solved`，用时 7.68 秒（trace `mz-20261230-123549-f1e64886`）。

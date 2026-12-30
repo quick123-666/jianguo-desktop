@@ -60,6 +60,8 @@ def _auto_expect(cmd: str) -> list:
         return [{"type": "window_exists", "title": "计算器"}]
     if "任务管理器" in cmd:
         return [{"type": "process_running", "name": "Taskmgr"}]
+    if "豆包浏览器" in cmd:
+        return [{"type": "window_exists", "title": "豆包浏览器"}]
     if "画图" in cmd:
         return [{"type": "window_exists", "title": "画图"}]
     return []
