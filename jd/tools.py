@@ -88,16 +88,35 @@ def _ff(args: list[str], timeout: int = 120, env: dict | None = None,
     return res
 
 
-# ---------------------------------------------------------------- 多步 / 七帽流水线
-_MULTI_CONNECTOR = re.compile(
-    r"(然后|接着|之后|最后|并且|"
-    r"再(?=(?:打开|启动|点击|点开|输入|打字|搜索|按|关|滚动|切|看|核对|确认|检查))|"
-    r"并(?=(?:打开|启动|点击|点开|输入|打字|搜索|按|关|滚动|切|核对|确认|检查))|"
-    r"[；;]|，\s*(?:打开|启动|点击|点开|输入|打字|搜索|按|关|滚动|切换|核对|确认|检查|看))"
+# ---------------------------------------------------------------- 词表单源
+# 分类、空承诺兜底、工具描述共用这一份词表；改行为只改这里，不再在三处各写一套漂移。
+# 桌面动作动词（含口语 / ASR 容错写法）
+DESKTOP_VERBS = (
+    "打开|启动|关闭|关掉|退出|退出去|切到|切换到|点开|点击|点一下|打开一下|输入|打字|"
+    "按下|按一下|搜索|滚动|拖|最小化|最大化|安装|卸载|搞一下|弄开|调出来|弄一下|点开它"
 )
-_DESKTOP_VERB = re.compile(
-    r"(打开|启动|关闭|关掉|点击|点开|输入|打字|搜索|按下|按一下|滚动|切换|核对|确认|检查)"
+# 多步连接词：并列连接词，或「再/并 + 动作动词」，或分号 / 逗号后接动作
+MULTI_CONNECTORS = (
+    r"然后|接着|之后|最后|并且|再者|"
+    r"再(?=(?:打开|启动|关闭|关掉|退出|切|点开|点击|输入|打字|搜索|按|滚动|看|核对|确认|检查|弄|调))|"
+    r"并(?=(?:打开|启动|关闭|关掉|退出|切|点开|点击|输入|打字|搜索|按|滚动|核对|确认|检查|弄|调))|"
+    r"[；;]|，\s*(?:打开|启动|关闭|关掉|点开|点击|输入|打字|搜索|按|切|核对|确认|检查|看|弄|调)"
 )
+# 快链黑名单：带这些词的短链也不能走 instant-chain，必须分步计划 + 看屏核对
+FAST_BLOCK = (
+    "搜索|搜一下|查一下|帮我查|查查|发给|发送|邮件|为什么|怎么|核对|确认|检查|看看|读取|总结|写"
+)
+# 意图分类信号词（schedule / memory / system）
+SCHEDULE_RE = re.compile(r"(提醒|日程|待办|安排|定时|几点叫我|明天早上|明天晚上|下周|后天|记个时间)")
+MEMORY_RE = re.compile(
+    r"(记住|我叫|我的名字|我住在|我家在|我喜欢|我不喜欢|以后都|别再|不要叫|我习惯|偏好|别记|不要记)"
+)
+FORGET_RE = re.compile(r"(忘掉|忘了这个|别记着|不要记着|忘记)")
+SYSTEM_RE = re.compile(r"(CPU|内存|电量|电池|风扇|卡不卡|现在几点|几点了|什么时间|几点钟)")
+
+_DESKTOP_VERB = re.compile(DESKTOP_VERBS)
+_MULTI_CONNECTOR = re.compile(MULTI_CONNECTORS)
+_FAST_CHAIN_BLOCK = re.compile(FAST_BLOCK)
 
 
 def looks_multi_step(text: str) -> bool:
@@ -112,14 +131,33 @@ def looks_multi_step(text: str) -> bool:
     return len(_DESKTOP_VERB.findall(t)) >= 2
 
 
-# 短动作链可以先让 Freefall 本地 instant-chain 试一把（实测 2 秒内），
-# 带这些词的才需要真正分步计划+看屏核对，直接走七帽流水线。
-_FAST_CHAIN_BLOCK = re.compile(r"(搜索|搜一下|查一下|帮我查|查查|发给|发送|邮件|为什么|怎么|核对|确认|检查|看看|读取|总结|写)")
-
-
 def _is_fast_chain(text: str) -> bool:
     t = (text or "").strip()
     return bool(looks_multi_step(t) and len(t) <= 24 and not _FAST_CHAIN_BLOCK.search(t))
+
+
+# ---------------------------------------------------------------- 意图分类
+def classify(text: str) -> list[str]:
+    """把一句话归到一个或多个车道（分类信号单源，供工具子集预筛和兜底强制选择复用）。
+
+    车道：desktop_single / desktop_multi / memory / schedule / system / chat。
+    多意图时并列返回；拿不准的句子最后由 schemas_for 保留元工具，绝不挡能力入口。
+    """
+    t = (text or "").strip()
+    if not t:
+        return ["chat"]
+    cats: list[str] = []
+    if SCHEDULE_RE.search(t):
+        cats.append("schedule")
+    if MEMORY_RE.search(t) or FORGET_RE.search(t):
+        cats.append("memory")
+    if SYSTEM_RE.search(t):
+        cats.append("system")
+    if _DESKTOP_VERB.search(t):
+        cats.append("desktop_multi" if looks_multi_step(t) else "desktop_single")
+    if not cats:
+        cats.append("chat")
+    return cats
 
 
 def _parse_pipeline_state(text: str) -> dict:
@@ -497,6 +535,10 @@ SCHEMAS = [
         "description": "查 CPU、内存、电量。",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
+        "name": "now",
+        "description": "查当前日期时间（系统已在提示里给过时间，只有用户明确追问时点才用）。",
+        "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {
         "name": "note_cannot_do",
         "description": "当用户要的事没有任何工具能做到时，先调这个把缺的能力记下来，再老实说做不到，不要假装做了。",
         "parameters": {"type": "object", "properties": {
@@ -527,18 +569,66 @@ REGISTRY = {
 }
 
 
-def schemas() -> list[dict]:
-    """露给大模型的完整工具清单：核心的 + 已装能力带进来的。能力写坏了不影响核心。"""
-    out = list(SCHEMAS)
+# 车道 → 核心工具名（预筛子集用；核心工具排前，动态能力工具在后并入）
+_CATEGORY_TOOLS: dict[str, list[str]] = {
+    "desktop_single": ["control_desktop", "desktop_logs"],
+    "desktop_multi": ["desktop_task", "desktop_logs"],
+    "memory": ["remember", "recall", "forget"],
+    "schedule": ["add_schedule", "list_schedule"],
+    "system": ["system_status", "now"],
+    # 闲聊不预筛掉桌面（动手是高频、拿不准就让模型自选），只隔离记忆/日程/系统工具
+    "chat": ["control_desktop", "desktop_task", "desktop_logs"],
+}
+# 元工具任何车道都带上：缺能力登记入口 / 能力管理不能被预筛挡掉
+_META_TOOLS = ["note_cannot_do", "manage_abilities"]
+
+
+def _ability_schemas() -> list[dict]:
     try:
         from jd import abilities
 
         extra, _ = abilities.tools()
-        have = {(t.get("function") or {}).get("name") for t in out}
-        out += [t for t in extra if (t.get("function") or {}).get("name") not in have]
+        return list(extra)
+    except Exception:
+        return []
+
+
+def schemas_for(categories: list[str] | str) -> list[dict]:
+    """按车道给工具子集；拿不准/chat 也保留元工具。动态能力工具全部并入，不挡扩展。"""
+    if isinstance(categories, str):
+        categories = [categories]
+    names: list[str] = []
+    for cat in categories:
+        for n in _CATEGORY_TOOLS.get(cat, []):
+            if n not in names:
+                names.append(n)
+    for n in _META_TOOLS:
+        if n not in names:
+            names.append(n)
+    by_name = {(t.get("function") or {}).get("name"): t for t in SCHEMAS}
+    out = [by_name[n] for n in names if n in by_name]
+    have = {t["function"]["name"] for t in out}
+    out += [t for t in _ability_schemas() if (t.get("function") or {}).get("name") not in have]
+    return out
+
+
+def schemas() -> list[dict]:
+    """露给大模型的完整工具清单：核心的 + 已装能力带进来的。能力写坏了不影响核心。"""
+    out = list(SCHEMAS)
+    have = {(t.get("function") or {}).get("name") for t in out}
+    out += [t for t in _ability_schemas() if (t.get("function") or {}).get("name") not in have]
+    return out
+
+
+def log_routing(record: dict) -> None:
+    """工具选择留痕：车道、候选集、最终调谁、是否兜底/强制/改道，落 memory/tool-routing.jsonl。"""
+    try:
+        p = config.plan("memory") / "tool-routing.jsonl"
+        rec = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), **record}
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except Exception:
         pass
-    return out
 
 
 def call(name: str, args: dict) -> dict:

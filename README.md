@@ -461,7 +461,7 @@ python _test_mcp.py           # 全部通过
 接线考卷在 `exam_maze/`（sha256 锁 `exam_maze/exam.lock.json`，approvedBy=用户）。验收：
 
 ```powershell
-& "$env:LOCALAPPDATA\Jarvis\venv\Scripts\python.exe" -X utf8 C:\Users\Administrator\.agents\skills\python-testing\scripts\exam.py score --root exam_maze
+& "$env:LOCALAPPDATA\Jarvis\venv\Scripts\python.exe" -X utf8 <python-testing skill 路径>\exam.py score --root exam_maze
 ```
 
 ### 2026-12-30 汇报声音与文案升级

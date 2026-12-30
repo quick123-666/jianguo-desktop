@@ -644,8 +644,11 @@ class Desk:
 
         self._state("在想")
         reply, trace = self.brain.chat(cmd)
+        if trace:
+            self.log(f"[route] {trace[0].get('route')} candidates={trace[0].get('candidates')}")
         for t in trace:
-            self.log(f"[tool] {t['tool']} ok={t['ok']} {t.get('sec')}s {t.get('error') or ''}".strip())
+            up = f" upgraded={t.get('upgraded')}" if t.get("upgraded") else ""
+            self.log(f"[tool] {t['tool']} ok={t['ok']} {t.get('sec')}s{up} {t.get('error') or ''}".strip())
         self._state("在说")
         self._sub(reply)
         self.log(f"reply: {reply}")
@@ -836,8 +839,59 @@ def enroll(cfg: dict, seconds: float = 12.0) -> int:
             pass
 
 
+def route_check() -> int:
+    """离线验收：路由分类与工具子集预筛的纯函数断言。不连模型、不碰桌面，退出码 0/2。"""
+    failures: list[str] = []
+
+    def check(cond: bool, msg: str) -> None:
+        if not cond:
+            failures.append(msg)
+
+    # 分类车道
+    cases = [
+        ("打开计算器", {"desktop_single"}, {"desktop_multi", "memory", "schedule", "system"}),
+        ("打开浏览器，搜索今天天气，然后核对结果", {"desktop_multi"}, {"memory", "schedule"}),
+        ("记住我叫张三", {"memory"}, {"desktop_single", "schedule", "system"}),
+        ("明天早上九点提醒我开会", {"schedule"}, {"memory", "desktop_single"}),
+        ("现在几点", {"system"}, {"desktop_single", "memory"}),
+        ("今天天气怎么样", {"chat"}, {"desktop_single", "desktop_multi", "memory", "schedule", "system"}),
+    ]
+    for text, must, forbid in cases:
+        cats = set(tools.classify(text))
+        check(must <= cats, f"分类缺车道：{text} 得 {cats}，应含 {must}")
+        check(not (cats & forbid), f"分类多车道：{text} 得 {cats}，不应含 {forbid}")
+
+    # 工具子集：包含 / 排除
+    def names(cats):
+        return [t["function"]["name"] for t in tools.schemas_for(list(cats))]
+
+    single_n = names(["desktop_single"])
+    multi_n = names(["desktop_multi"])
+    mem_n = names(["memory"])
+    sched_n = names(["schedule"])
+    chat_n = names(["chat"])
+    check("control_desktop" in single_n and "desktop_task" not in single_n, "单步子集工具错配")
+    check("desktop_task" in multi_n and "control_desktop" not in multi_n, "多步子集工具错配")
+    check("remember" in mem_n and "forget" in mem_n and "control_desktop" not in mem_n, "记忆子集工具错配")
+    check("add_schedule" in sched_n and "remember" not in sched_n, "日程子集工具错配")
+    for n in ("remember", "forget", "add_schedule", "list_schedule", "system_status", "now"):
+        check(n not in chat_n, f"闲聊子集不该带 {n}")
+    check({"control_desktop", "desktop_task"} <= set(chat_n), "闲聊车道丢了桌面兜底工具")
+    check({"note_cannot_do", "manage_abilities"} <= set(chat_n), "元工具被预筛挡掉")
+
+    if failures:
+        print("[route-check] 失败：", flush=True)
+        for f in failures:
+            print(f"  - {f}", flush=True)
+        return 2
+    print(f"[route-check] 通过：{len(cases)} 条分类用例 + 子集包含/排除断言全部命中", flush=True)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     cfg = config.load()
+    if "--route-check" in argv:
+        return route_check()
     if "--enroll" in argv:
         return enroll(cfg)
     if "--selftest" in argv or "--selftest-plain" in argv:

@@ -55,6 +55,7 @@ class Brain:
         self.facts: list[str] = self._load_facts()
         self.last_error = ""
         self.learned: str | None = None
+        self._schema_override: list[dict] | None = None
 
     # -- 记忆：跨重启 --------------------------------------------------
     def _load_dialog(self, speaker: str = "", role: str = "owner") -> list[dict]:
@@ -174,7 +175,8 @@ class Brain:
     def _post(self, messages: list[dict], use_tools: bool = True, force_tool: str | None = None) -> dict:
         body = {"model": self.model, "messages": messages, "temperature": 0.3, "max_tokens": 800}
         if use_tools:
-            body["tools"] = tools.schemas()
+            # 子集由 chat 循环经 _schema_override 下发；留空时给全量。
+            body["tools"] = getattr(self, "_schema_override", None) or tools.schemas()
             body["tool_choice"] = ({"type": "function", "function": {"name": force_tool}}
                                    if force_tool else "auto")
         req = urllib.request.Request(
@@ -203,6 +205,7 @@ class Brain:
             now=time.strftime("%Y-%m-%d %H:%M %A"), speaker=who_label,
             memory=self._memory_block(text, speaker=who))}
         messages = [sys_msg, *self.history[-8:], {"role": "user", "content": text}]
+        cats = tools.classify(text)
         trace: list[dict] = []
         force_next: str | None = None
         nudged = False
@@ -213,6 +216,10 @@ class Brain:
                 self.last_error = "budget"
                 self._note_focus(text, trace, False, speaker=who)
                 return "这步拖太久了，我先停下来。你说具体点，或者我重试一次。", trace
+            # 首轮按意图只给相关工具子集；已经动过手后放开全量，避免二轮缺工具。
+            schema = tools.schemas_for(cats) if not trace else tools.schemas()
+            candidates = [t.get("function", {}).get("name") for t in schema]
+            self._schema_override = schema
             try:
                 data = self._post(messages, force_tool=force_next)
             except urllib.error.HTTPError as exc:
@@ -229,7 +236,7 @@ class Brain:
                 reply = (msg.get("content") or "").strip()
                 # 空承诺拦截：让做事却一个工具都没调 → 先提醒一遍，还不调就强制它调
                 if ACTION.search(text) and not trace:
-                    want = "desktop_task" if tools.looks_multi_step(text) else "control_desktop"
+                    want = "desktop_task" if "desktop_multi" in cats else "control_desktop"
                     if not nudged:
                         nudged = True
                         messages.append({"role": "system", "content":
@@ -249,6 +256,9 @@ class Brain:
                 self._auto_learn(text)
                 self._learn_skill(text, trace)
                 self._note_focus(text, trace, all(bool(t.get("ok")) for t in trace), speaker=who)
+                tools.log_routing({"text": text, "route": cats, "candidates": candidates,
+                                   "chosen": None, "ok": not (ACTION.search(text) and not trace),
+                                   "nudged": nudged, "forced": bool(force_next)})
                 return reply or "嗯，我在。", trace
 
             messages.append(msg)
@@ -261,7 +271,14 @@ class Brain:
                     args = {}
                 result = tools.call(name, args)
                 trace.append({"tool": name, "args": args, "ok": bool(result.get("ok")),
-                              "sec": result.get("sec"), "error": result.get("error")})
+                              "sec": result.get("sec"), "error": result.get("error"),
+                              "route": cats, "candidates": candidates,
+                              "upgraded": result.get("upgraded_from")})
+                tools.log_routing({"text": text, "route": cats, "candidates": candidates,
+                                   "chosen": name, "ok": bool(result.get("ok")),
+                                   "sec": result.get("sec"), "upgraded": result.get("upgraded_from"),
+                                   "nudged": nudged, "forced": bool(force_next),
+                                   "error": result.get("error")})
                 messages.append({"role": "tool", "tool_call_id": tc.get("id", ""),
                                  "content": json.dumps(result, ensure_ascii=False)[:2000]})
                 # 重复失败熔断：同一工具同一参数连续失败 2 次立即停手，不原地打转打满轮数

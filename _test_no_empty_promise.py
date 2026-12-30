@@ -87,8 +87,10 @@ reply3, trace3 = c.chat("现在几点")
 ok("纯问话不触发强制取材", c.rounds == 1 and not trace3, f"轮数={c.rounds} 答复={reply3[:20]}")
 
 # ---- 4. 碎词判定 ----
+# 语气词（嗯/啊）由 is_filler 在更上游拦掉，不进 too_short；too_short 只判有实义的两三个字。
+ok("语气词由 is_filler 拦", jdmain.is_filler("嗯。"))
 cases = {"任务": True, "打开": True, "现在几点": False, "帮我打开计算器": False,
-         "认我": True, "嗯。": True, "": False}
+         "认我": True, "嗯。": False, "": False}
 for t, want in cases.items():
     got = jdmain.too_short(t)
     ok(f"碎片判定 {t or '（空）'} -> {want}", got == want, f"实际={got}")
