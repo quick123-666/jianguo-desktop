@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from jd import audio, brain, config, speech, tools, users, voice, wake, welcome  # noqa: E402
+from jd import audio, brain, config, kws_wake, speech, tools, users, voice, wake, welcome  # noqa: E402
 
 
 def too_short(text: str, limit: int = 3) -> bool:
@@ -110,6 +110,9 @@ class Desk:
         self.actor_role = "owner"                     # 认不出来且注册过 → 空；没注册 → owner
         self.auto_enroll = bool(cfg.get("auto_enroll", True))   # 一个人都没注册时边听边攒样本
         self.wake_required = bool(cfg.get("wake_required", False))
+        self.acoustic = None                          # 严格唤醒模式用的声学 KWS（按需加载）
+        self._acoustic_tried = False
+        self.kws_hit_at = 0.0                         # 最近一次声学唤醒命中时间
         self.echo_until = 0.0                         # 播报后的回流保护窗口
         self._say_lock = threading.Lock()             # 播报互斥：一次只允许一路音频出声
         self.aec = None                               # 回声消除：播报时把自己的声音减掉
@@ -144,7 +147,7 @@ class Desk:
             self.bar.subtitle(text)
 
     def _hint_text(self) -> str:
-        return "说「嗨，贾维斯」叫我" if self.wake_required else "直接说要干什么，我在听"
+        return "说「嗨，贾建国」叫我" if self.wake_required else "直接说要干什么，我在听"
 
     # -- 音频 ---------------------------------------------------------
     def feed(self, block: np.ndarray) -> None:
@@ -173,6 +176,29 @@ class Desk:
         if time.time() < self.echo_until:  # 播报刚结束：丢掉回流音频，也把积压的旧音频吃掉
             self.start_f, self.sil = None, 0
             return
+        if self.wake_required and self.state == "standby":
+            if not self._acoustic_tried:
+                self._acoustic_tried = True
+                try:
+                    self.acoustic = kws_wake.AcousticWake(self.sp)
+                except Exception as exc:  # noqa: BLE001
+                    self.log(f"[kws] 关掉了：{type(exc).__name__}: {exc}")
+            if self.acoustic is not None and self.acoustic.enabled:
+                hit = self.acoustic.feed(frame)
+                if not hit:
+                    return
+                self.kws_hit_at = time.time()
+                self.log(f"[kws] 命中 {hit}")
+                self.state = "awake"
+                self.until = time.time() + AWAKE_SECONDS
+                self._state("在听")
+                try:
+                    self.vad.reset()
+                except Exception:
+                    pass
+                self.start_f, self.sil = None, 0
+                self.hist.clear()
+                return
         self.hist.append(frame)
         self.n += 1
         self.vad.accept_waveform(frame)

@@ -108,9 +108,9 @@ if ($SkipModels) {
             'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx') }
     )
     $dirs = @(
-        @{ dir = 'sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01';
-           url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01.tar.bz2';
-           need = @('tokens.txt', 'encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx', 'decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx', 'joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx') },
+        @{ dir = 'sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20';
+           url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2';
+           need = @('tokens.txt', 'encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx', 'decoder-epoch-13-avg-2-chunk-16-left-64.onnx', 'joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx') },
         @{ dir = 'kokoro-multi-lang-v1_1';
            url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2';
            need = @('model.onnx', 'voices.bin', 'tokens.txt', 'espeak-ng-data') }

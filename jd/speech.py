@@ -14,12 +14,15 @@ import sherpa_onnx
 
 SR = 16000
 
-KWS_DIRNAME = "sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01"
+KWS_DIRNAME = "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
 ASR_DIRNAME = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09"
 TTS_DIRNAME = "kokoro-multi-lang-v1_1"
 
 # 唤醒词：sherpa 中文 KWS 要带声调的拼音串。末尾 [score, threshold] 可按关键词微调。
 KEYWORDS = [
+    "h āi j iǎ j iàn g uó :2.0 #0.25 @嗨贾建国",
+    "h ēi j iǎ j iàn g uó :2.0 #0.25 @嘿贾建国",
+    "j iǎ j iàn g uó :1.5 #0.3 @贾建国",
     "h āi j iǎ w éi s ī :2.0 #0.25 @嗨贾维斯",
     "h ēi j iǎ w éi s ī :2.0 #0.25 @嘿贾维斯",
     "j iǎ w éi s ī :1.5 #0.3 @贾维斯",
@@ -72,9 +75,9 @@ class Speech:
             kw_file.write_text("\n".join(KEYWORDS) + "\n", encoding="utf-8")
             self._kws = sherpa_onnx.KeywordSpotter(
                 tokens=str(d / "tokens.txt"),
-                encoder=str(d / f"encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
-                decoder=str(d / f"decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
-                joiner=str(d / f"joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
+                encoder=str(d / f"encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"),
+                decoder=str(d / f"decoder-epoch-13-avg-2-chunk-16-left-64.onnx"),
+                joiner=str(d / f"joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"),
                 num_threads=1, keywords_file=str(kw_file),
                 keywords_score=self.kws_score, keywords_threshold=self.kws_threshold,
                 num_trailing_blanks=1, provider="cpu",

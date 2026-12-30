@@ -71,7 +71,7 @@ python -m jd.main --no-bar                # 不开窗口，只走控制台
 | 能力 | 状态 | 实现 |
 |---|---|---|
 | 语音对话 | 可用 | 48k 采集 → 16k → silero VAD 判人声 → 自建切句 → SenseVoice 识别 |
-| 唤醒词 | 可用（走语义，不走声学） | 字面「嗨贾维斯 / 嘿贾维斯 / 贾维斯 / hey jarvis」+ 拼音容错 |
+| 唤醒词 | 可用（声学 KWS + 语义兜底） | 新 KWS 模型 `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` 检测「嗨/嘿/贾建国、贾维斯」；`wake_required=true` 时 standby 先走声学 KWS，语义字面 + 拼音容错保留兜底 |
 | 桌面动手 | 可用，已实测 | 单步 `control_desktop` → Freefall dispatch；短动作链先走 instant-chain（约 2~4 秒）；带搜索/核对的多步自动升 `desktop_task` 七帽流水线（分步计划+逐步执行+核对） |
 | 日程提醒 | 可用 | `add_schedule` / `due_soon`（到点前 6 分钟播报一次并标完成） |
 | 长期记忆 | 可用，跨重启 | 卡式记忆：一张卡一条结论落 `memory/cards/`，检索按相关度取，命中记 `_hits.jsonl` |
@@ -200,8 +200,9 @@ python _test_mcp.py           # 全部通过
     config.py               配置加载（~/.jardesk/config.json，首次运行自动生成）
     welcome.py              首次认证录制完成后的欢迎语音：只播一次，播完删音频文件
     audio.py                设备选择 + 48k 采集 + 降采样到 16k
-    speech.py               VAD / 识别 / TTS 模型装载与调用
-    wake.py                 唤醒判定（字面 + 拼音容错）
+    speech.py               VAD / 识别 / TTS / KWS 模型装载与调用
+    kws_wake.py             声学唤醒逐帧封装（严格唤醒模式调用新 KWS）
+    wake.py                 语义唤醒兜底（字面 + 拼音容错）
     voice.py                声纹注册与校验
     mem.py                  卡式记忆：卡库 + 2-gram 倒排 + 打分 + 命中记账 + pin 旁路 + forget
     focus.py                中期断点层：在办什么 / 走到哪 / 还差什么
@@ -358,7 +359,7 @@ python _test_mcp.py           # 全部通过
 实测（真机）：`_click_voice.py` 真实鼠标点「认人」→ 面板弹出，截图 `screenshot-声纹面板多人.png`（496×459，里面是演示名册：建国 主人·已确认 / 小芳 成员·待确认）。
 
 ## 已知边界（都是实测出来的，别踩第二次）
-1. **中文声学唤醒在本机不工作**：这套 sherpa-onnx 的 KWS 连包内官方关键词与官方样本都 0 命中（int8/fp32、四种阈值、trailing blanks 0/1/2、chunk 512/1600/整段均试过）。所以唤醒改走「识别出文字再判词」，代价是唤醒前一直在跑识别。
+1. **声学唤醒已升级到新 KWS 模型**：旧模型 `sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01` 在本机连官方关键词与官方样本都 0 命中；现改用 `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`，合成音频「嘿，贾建国」「嗨，贾建国」「贾建国」实测均命中。`wake_required=true` 时主循环在 standby 只喂 KWS、命中后才进 VAD/ASR；默认 `wake_required=false` 仍是免唤醒模式，语义字面 + 拼音容错保留作兜底。
 2. **`.bat` 必须存成 GBK + CRLF**：cmd 按 936 代码页读，UTF-8/LF 会把中文拆成命令行——2026-12-29 20:56 就因为 `启动贾建国.bat` 是 UTF-8+LF，双击只报了一堆 `'…' 不是内部或外部命令`，**进程根本没起来**。改完用 `[IO.File]::ReadAllBytes` 核 CR 数=LF 数、首字符非 BOM。
 3. **默认麦克风端点没有信号**：系统默认输入（设备 1）是空板载孔，必须显式选 `USB AUDIO`（WASAPI dev 15）。程序已按名字挑设备。
 4. **切句不能用 `vad.front.samples`**：分块喂入时该字段是空段。这里只用 `is_speech_detected()` 判人声，边界自己按帧计数。

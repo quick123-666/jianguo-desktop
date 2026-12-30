@@ -58,8 +58,8 @@ def main() -> int:
         log(f"  合成「{line}」 {len(x)/16000:.2f}s -> 识别 {got}  {'OK' if ok else 'MISS'}")
 
     log("== KWS ==")
-    pcm, sr = sp.say("嗨，贾维斯。")
-    x = audio.resample_16k(pcm, sr)
+    pcm, sr = sp.say("嘿，贾建国。")
+    x = np.concatenate([audio.resample_16k(pcm, sr), np.zeros(8000, np.float32)])
     spotter = sp.kws()
     st = spotter.create_stream()
     hits = []
@@ -71,7 +71,7 @@ def main() -> int:
             if r:
                 hits.append(r)
                 spotter.reset_stream(st)
-    log(f"  合成「嗨，贾维斯」 {len(x)/16000:.2f}s -> 命中 {hits}")
+    log(f"  合成「嘿，贾建国。」 {len(x)/16000:.2f}s -> 命中 {hits}")
 
     logfile = Path(cfg["log_dir"]) / "selftest.log"
     logfile.write_text("\n".join(out_lines), encoding="utf-8")
