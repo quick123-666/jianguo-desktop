@@ -51,6 +51,15 @@ def get_client(app) -> McpClient:
         return _CLIENT
 
 
+def _normalize_cmd(cmd: str) -> str:
+    """把泛称「打开/启动浏览器」落到本机默认的豆包浏览器，避免 Freefall 对泛称超时。"""
+    t = (cmd or "").strip()
+    m = re.match(r"^(?:(?:请|麻烦|帮我|拜托|劳驾)\s*)*(打开|启动)\s*(?:一下)?\s*(?:默认)?浏览器\s*[吧啊呀]?$", t)
+    if m:
+        return f"{m.group(1)}豆包浏览器"
+    return t
+
+
 def _auto_expect(cmd: str) -> list:
     if "打开" not in cmd and "启动" not in cmd:
         return []
@@ -64,7 +73,20 @@ def _auto_expect(cmd: str) -> list:
         return [{"type": "window_exists", "title": "豆包浏览器"}]
     if "画图" in cmd:
         return [{"type": "window_exists", "title": "画图"}]
-    return []
+
+    m = re.match(r"^\s*(?:(?:请|麻烦|帮我|帮我一下|拜托|劳驾)\s*)*(?:打开|启动)\s*(.*)$", cmd)
+    if not m:
+        return []
+    rest = m.group(1).strip()
+    rest = re.sub(r"^(?:一下|下)\s*", "", rest)
+    rest = re.sub(r"(?:吧|啊|呀|呗|哦|嘛|好吗|谢谢|[\s。.!！?？\"'“”])+$", "", rest).strip()
+    if not rest or len(rest) > 30:
+        return []
+    if re.search(r"(然后|接着|并且|给|发消息|发送|输入|点击|关闭|关掉|删除)", rest):
+        return []
+    if rest in ("浏览器", "默认浏览器"):
+        rest = "豆包浏览器"
+    return [{"type": "window_exists", "title": rest}]
 
 
 def _skill_plan(sk: dict | None, cmd: str):
@@ -113,7 +135,7 @@ def run_entry(app, cmd: str) -> bool:
         mcfg = (getattr(app, "cfg", None) or {}).get("maze") or {}
         if not mcfg.get("enabled", True):
             return False
-        cmd = (cmd or "").strip()
+        cmd = _normalize_cmd((cmd or "").strip())
         if not cmd:
             return False
         role = getattr(app, "actor_role", None) or tools.ACTOR.get("role") or "owner"

@@ -475,3 +475,9 @@ python _test_mcp.py           # 全部通过
 - `jd/speech.py` 的 `ASR_FIXES` 补上「动宝浏览器→豆包浏览器」「动宝电脑→豆包电脑」「动宝→豆包」，避免 SenseVoice 把「打开豆包浏览器」误听成「打开动宝浏览器」。
 - `jd/maze_bridge.py` 的 `_auto_expect` 为「豆包浏览器」补 `window_exists` 窗口出口探针；首步打开后立即判完成，不再继续点任务栏并耗尽 90 秒预算。
 - 验收：`check_asr_fix.py`、`check_browser_expect.py`、`check_maze_reply.py` 均 exit 0；`pytest -q` 11 passed；`python -m jd.main --selftest --no-bar` exit 0；端到端 `maze_run` 打开豆包浏览器 `status=solved`，用时 7.68 秒（trace `mz-20261230-123549-f1e64886`）。
+
+### 2026-12-30 迷宫任务完成判定根治
+
+- `jd/maze_bridge.py` 的 `_auto_expect` 从五个应用白名单升级为通用「打开/启动 X → `window_exists(title=X)`」推导：支持“请/帮我/麻烦/拜托/劳驾”等前缀、“一下/下”以及“吧/啊/呀/呗/哦/嘛”等后缀；纯“浏览器/默认浏览器”不仅映射到豆包浏览器探针，也会在入口先把命令规范成“打开/启动豆包浏览器”，避免 Freefall 对泛称超时；多步指令（含然后/接着/并且/给/发消息/发送/输入/点击/关闭/关掉/删除）返回空探针。
+- `maze-solver` 的 `engine.py` 对“动作返回 `ok=true + confirm=started-not-confirmed` 但整局无 `expect`”的情况，在调用 L2 回收前立即止损，返回 `status="no_exit_probe"`、`attempts=1`、`closed_windows=[]`；有探针、普通已确认动作与 `dry_run` 行为不变。
+- 验收探针：`check_auto_expect_generic.py`、`check_engine_no_exit_probe.py` 均对旧代码红基线 exit 1、新代码 exit 0；`check_maze_reply.py` exit 0。
